@@ -1,8 +1,10 @@
-# 🛰️ Orbiting Datacenters · v0.1
+# 🛰️ Orbiting Datacenters · v0.15
 
 A Rails application for exploring the physics of solar-powered datacenters in space.
 
 Compare a 120 kW AI rack, 1 MW cluster, 1 GW facility, and 1 TW scenario. Adjust solar conversion, pointing, sunlight duty cycle, battery efficiency, radiator temperature, emitting faces, emissivity, and incoming radiation. Includes a temperature explorer, scaling tables, an ISS heat-capacity comparison, engineering mass budgets, replacement and availability modeling, lifecycle economics, launch-price break-even analysis, and linked primary references.
+
+The app also has a separate debris-cascade analysis based on Joseph R. Farah’s companion estimate. See [README_DEBRIS.md](README_DEBRIS.md) for the equations, scenario assumptions, results, and limitations.
 
 ## Run locally
 
@@ -164,9 +166,11 @@ The mounted development request flow can be checked without sockets. Service con
 ## Code map
 
 - `app/services/orbital_power_calculator.rb`: bounded inputs, physical constants, energy and area calculations.
+- `app/services/cascade_estimate.rb`: the PDF-based cascade reproduction-number estimates and sensitivity cases.
 - `app/services/mission_calculator.rb`: mass, spare capacity, aging, reserve batteries, replacement, availability, and discounted lifecycle comparison.
-- `app/controllers/scenarios_controller.rb`: safe query handling, combined validation, physics scale comparisons, and mission sensitivity cases.
-- `app/views/scenarios/index.html.erb`: form, results, educational comparisons, sources.
+- `app/controllers/scenarios_controller.rb`: safe query handling, physics and mission calculations, and the debris-cascade page.
+- `app/views/scenarios/index.html.erb`: power and heat form, results, educational comparisons, sources.
+- `app/views/scenarios/debris.html.erb`: cascade estimate, assumptions, sensitivity, and source notes. Details: [README_DEBRIS.md](README_DEBRIS.md).
 - `app/assets/stylesheets/application.css`: Stellar Distances-inspired responsive styling.
 - `app/assets/javascripts/explorer.js`: optional temperature preview and apply control.
 - `test/services/` and `test/controllers/`: numerical conservation and request regression tests.

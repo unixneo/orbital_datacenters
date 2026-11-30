@@ -18,4 +18,10 @@ class ScenariosController < ApplicationController
     end
     render :index, status: @errors.empty? ? 200 : 422
   end
+
+  def debris
+    @cascade_scenarios = CascadeEstimate.scenarios
+    @optimistic_cases = CascadeEstimate.optimistic_cases
+    @combined_optimistic_estimate = CascadeEstimate.all_optimistic_extremes
+  end
 end
