@@ -1,6 +1,6 @@
 # 🛰️ Orbiting Datacenters · v0.1
 
-A Rails application for exploring the physics of solar-powered datacenters in space. Uses the light background, white cards, indigo controls, responsive layout, and explanatory results of `/var/stellar_distances`.
+A Rails application for exploring the physics of solar-powered datacenters in space.
 
 Compare a 120 kW AI rack, 1 MW cluster, 1 GW facility, and 1 TW scenario. Adjust solar conversion, pointing, sunlight duty cycle, battery efficiency, radiator temperature, emitting faces, emissivity, and incoming radiation. Includes a temperature explorer, scaling tables, an ISS heat-capacity comparison, engineering mass budgets, replacement and availability modeling, lifecycle economics, launch-price break-even analysis, and linked primary references.
 
