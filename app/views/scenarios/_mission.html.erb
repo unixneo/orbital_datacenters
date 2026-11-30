@@ -1,0 +1,120 @@
+<section id="engineering-results" class="card" aria-labelledby="engineering-title">
+  <h2 id="engineering-title" class="card-title">🏗️ From area to a spacecraft fleet</h2>
+  <p class="hint">Engineering, operations, and economic defaults are illustrative scenario assumptions, dated <%= MissionCalculator::ASSUMPTIONS_DATE %>. Change them in the form above. The physics baseline remains separate.</p>
+  <% unless mission[:sized] %>
+    <div class="notice error" role="status"><%= mission[:reason] %></div>
+  <% else %>
+    <% m = mission %>
+    <div class="metric-grid">
+      <article class="metric"><div class="metric-label">Initial mass delivered to orbit</div><strong class="metric-value"><%= mass(m[:initial_mass_kg]) %></strong><p>Includes all installed modules and the selected support allowance.</p></article>
+      <article class="metric"><div class="metric-label">Payload-equivalent launches at deployment</div><strong class="metric-value"><%= metric(m[:launches_per_deployment], 'launches', precision: 0) %></strong><p>At <%= mass(assumptions[:payload_kg]) %> delivered per launch. Volume and packing can increase this.</p></article>
+    </div>
+    <dl class="data-list">
+      <div><dt>Target / installed IT capacity</dt><dd><%= power(@result[:it_power_w]) %> / <%= power(m[:installed_kw] * 1000) %></dd></div>
+      <div><dt>Modules built, including spares</dt><dd><%= metric(m[:modules], 'modules', precision: 0) %> at <%= power(assumptions[:module_kw] * 1000) %> each</dd></div>
+      <div><dt>Solar panels including spare capacity and end-of-life output loss</dt><dd><%= area(m[:array_area_m2]) %></dd></div>
+      <div><dt>Radiator sheets including spare capacity and area margin</dt><dd><%= area(m[:radiator_sheet_area_m2]) %></dd></div>
+      <div><dt>Total battery nameplate, including contingency reserve</dt><dd><%= metric(m[:battery_wh] / 1000, 'kWh') %></dd></div>
+      <div><dt>Contingency reserve portion</dt><dd><%= metric(m[:reserve_wh] / 1000, 'kWh') %></dd></div>
+    </dl>
+    <div id="engineering-mass" class="table-scroll"><table>
+      <caption>Mass allowances are per deployment. Radiator mass uses physical sheet area; solar mass uses the engineering array area.</caption>
+      <thead><tr><th scope="col">Subsystem</th><th scope="col">Delivered mass</th><th scope="col">Share of total</th></tr></thead>
+      <tbody><% m[:masses].each do |name, value| %>
+        <tr><th scope="row"><%= {solar_arrays: 'Solar array assemblies', radiators: 'Radiator assemblies', compute: 'Compute equipment', heat_pump: 'Additional heat-pump assembly', batteries: 'Battery packs', structure: 'Structure, deployment, shielding, and support allowance'}.fetch(name) %></th><td><%= mass(value) %></td><td><%= percent(value / m[:initial_mass_kg]) %></td></tr>
+      <% end %></tbody>
+      <tfoot><tr><th scope="row">Total</th><td><strong><%= mass(m[:initial_mass_kg]) %></strong></td><td>100%</td></tr></tfoot>
+    </table></div>
+    <p class="hint">Module rounding can add more capacity than the requested spare percentage. Every installed module is included in the power budget. Array oversizing covers compound solar degradation through the fleet replacement interval; the original array delivery factor should exclude this separately modeled aging loss. Structure is a mass allowance, not a verified mechanical or shielding design. Launch counts are rounded per deployment and price is charged per delivered kilogram, not as whole-rocket purchases.</p>
+  <% end %>
+</section>
+
+<% if mission[:sized] %>
+  <% m = mission %>
+  <section id="mission-operations" class="card" aria-labelledby="operations-title">
+    <h2 id="operations-title" class="card-title">🔧 Failures, replacement, and available compute</h2>
+    <div class="metric-grid">
+      <article class="metric"><div class="metric-label">Average service availability</div><strong class="metric-value"><%= percent(m[:average_orbital_availability]) %></strong><p>After module failures, powered spare coverage, and other orbital downtime; before workload utilization.</p></article>
+      <article class="metric"><div class="metric-label">Launches across <%= metric(assumptions[:horizon_years], 'years') %></div><strong class="metric-value"><%= metric(m[:lifetime_launches], 'launches', precision: 0) %></strong><p><%= m[:deployment_times].size %> full fleet deployments, including the initial fleet.</p></article>
+    </div>
+    <dl class="data-list">
+      <div><dt>Total delivered mass across the horizon</dt><dd><%= mass(m[:lifetime_mass_kg]) %></dd></div>
+      <div><dt>Expected failed modules across all deployed fleets</dt><dd><%= metric(m[:expected_failures], 'modules') %></dd></div>
+      <div><dt>Annual module failure probability implied by the hazard</dt><dd><%= percent(m[:annual_failure_probability]) %></dd></div>
+      <div><dt>Orbital utilized compute delivered</dt><dd><%= metric(m[:orbital_rack_hours], 'rack-hours') %></dd></div>
+      <div><dt>Terrestrial utilized compute delivered</dt><dd><%= metric(m[:ground_rack_hours], 'rack-hours') %></dd></div>
+    </dl>
+    <p>Independent module failures reduce surviving capacity exponentially. Extra installed capacity covers losses until available capacity falls below the target. The model replaces the full fleet every <%= metric(assumptions[:design_life_years], 'years') %>; it assumes no module repair or replenishment between those events.</p>
+    <p class="hint">Availability is an expected fleet-average, not a probability that a particular rack or training job succeeds. Correlated failures, network topology, launch failures, commissioning delays, replacement outages, and spare activation delays are excluded. Successful fleet replacement is assumed instantaneous; the separate downtime percentage must cover the operational interruption you expect.</p>
+    <svg class="flux-chart" viewBox="0 0 660 215" role="img" aria-labelledby="availability-chart-title availability-chart-description">
+      <title id="availability-chart-title">Expected service availability across the comparison horizon</title>
+      <desc id="availability-chart-description">The purple line shows average orbital availability per year. The dashed gray line shows the selected terrestrial availability. Module replacement resets failure age. Exact values are in the timeline table.</desc>
+      <% [0, 50, 100].each do |value| %>
+        <line x1="55" y1="<%= 170 - value * 1.3 %>" x2="620" y2="<%= 170 - value * 1.3 %>" class="gridline" />
+        <text x="48" y="<%= 174 - value * 1.3 %>" text-anchor="end"><%= value %>%</text>
+      <% end %>
+      <line x1="55" x2="620" y1="<%= 170 - assumptions[:ground_availability_percent] * 1.3 %>" y2="<%= 170 - assumptions[:ground_availability_percent] * 1.3 %>" stroke="#64748b" stroke-width="2" stroke-dasharray="5 4" />
+      <polyline class="flux-line" points="<%= m[:rows].map { |row| "#{(55 + (row[:start] + row[:finish]) / 2 / assumptions[:horizon_years] * 565).round(2)},#{(170 - row[:orbital_availability] * 130).round(2)}" }.join(' ') %>" />
+      <% m[:rows].each do |row| %><circle cx="<%= 55 + (row[:start] + row[:finish]) / 2 / assumptions[:horizon_years] * 565 %>" cy="<%= 170 - row[:orbital_availability] * 130 %>" r="3" fill="#6366f1" /><% end %>
+      <text x="55" y="197">0 years</text><text x="620" y="197" text-anchor="end"><%= assumptions[:horizon_years] %> years</text>
+      <text x="55" y="20">Annual average availability · purple: orbit · dashed: Earth</text>
+    </svg>
+    <details>
+      <summary>Availability and deployment timeline</summary>
+      <div class="table-scroll"><table>
+        <caption>Rack-hours include the same <%= percent(assumptions[:utilization_percent] / 100) %> workload utilization on both platforms. A rack-equivalent is 120 kW of IT capacity, not a GPU-throughput benchmark.</caption>
+        <thead><tr><th scope="col">Elapsed years</th><th scope="col">Orbit availability</th><th scope="col">Earth availability</th><th scope="col">Orbit rack-hours</th><th scope="col">Fleet deployments</th></tr></thead>
+        <tbody><% m[:rows].each do |row| %>
+          <tr><th scope="row"><%= row[:start] %>–<%= row[:finish] %></th><td><%= percent(row[:orbital_availability]) %></td><td><%= percent(row[:ground_availability]) %></td><td><%= metric(row[:orbital_rack_hours], 'h') %></td><td><%= row[:deployments] %></td></tr>
+        <% end %></tbody>
+      </table></div>
+    </details>
+  </section>
+
+  <section id="lifecycle-economics" class="card" aria-labelledby="economics-title">
+    <h2 id="economics-title" class="card-title">💵 Lifecycle economics and break-even conditions</h2>
+    <div class="notice info"><strong>A comparison of your assumptions.</strong> Both platforms use the same target IT capacity, compute purchase price, workload utilization, comparison horizon, and discount rate. Different hardware performance per watt, training throughput, and latency are not modeled.</div>
+    <div class="metric-grid">
+      <article class="metric"><div class="metric-label">Orbit · cost per utilized rack-hour</div><strong class="metric-value"><%= money(m[:orbital_usd_rack_hour]) %></strong><p>Present-value cost / present-value utilized capacity.</p></article>
+      <article class="metric"><div class="metric-label">Earth · cost per utilized rack-hour</div><strong class="metric-value"><%= money(m[:ground_usd_rack_hour]) %></strong><p>Same 120 kW rack-equivalent and workload assumption.</p></article>
+    </div>
+    <% if m[:cost_ratio] %>
+      <p class="large-answer">Selected scenario: orbital cost is <%= metric(m[:cost_ratio], '×', precision: 2) %> the terrestrial cost per utilized rack-hour.</p>
+    <% else %>
+      <p class="large-answer">The terrestrial cost inputs total zero; a cost ratio is undefined.</p>
+    <% end %>
+    <% if m[:break_even_launch_usd_kg] >= 0 %>
+      <p><strong>Break-even launch delivery price: <%= money(m[:break_even_launch_usd_kg]) %> per kg or lower.</strong> At this price, modeled costs per utilized rack-hour are equal, holding every other assumption fixed.</p>
+    <% else %>
+      <p class="notice error"><strong>Free launch would still not close the modeled cost gap.</strong> Hardware, operations, replacement, or availability assumptions must also improve. The calculated launch-price threshold is negative, so there is no feasible nonnegative launch price under these inputs.</p>
+    <% end %>
+    <div class="table-scroll"><table>
+      <caption>Present-value costs over <%= metric(assumptions[:horizon_years], 'years') %>, discounted at <%= metric(assumptions[:discount_percent], '%') %> real. Zero residual value on both platforms.</caption>
+      <thead><tr><th scope="col">Cost component</th><th scope="col">Orbit</th><th scope="col">Earth</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Hardware / facility and refreshes</th><td><%= money(m[:orbital_hardware_pv_usd]) %></td><td><%= money(m[:ground_capital_pv_usd]) %></td></tr>
+        <tr><th scope="row">Delivered launch mass</th><td><%= money(m[:orbital_launch_pv_usd]) %></td><td>Not applicable</td></tr>
+        <tr><th scope="row">Operations and maintenance allowance</th><td><%= money(m[:orbital_ops_pv_usd]) %></td><td><%= money(m[:ground_ops_pv_usd]) %></td></tr>
+        <tr><th scope="row">Purchased grid electricity</th><td>Solar hardware and launch are charged above</td><td><%= money(m[:ground_energy_pv_usd]) %></td></tr>
+        <tr><th scope="row">Total lifecycle cost</th><td><strong><%= money(m[:orbital_cost_pv_usd]) %></strong></td><td><strong><%= money(m[:ground_cost_pv_usd]) %></strong></td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint">The deployment risk allowance applies to both orbital hardware and launch on every fleet deployment. Orbital operations are a fixed annual percentage of initial manufacturing cost. Earth refreshes replace compute only; its facility remains in service. All platforms consume their designed power continuously even when utilization or availability is lower. Decommissioning and end-of-life disposal costs are not included.</p>
+    <details><summary>Cost timing and comparison method</summary>
+      <p>Capital is paid at deployment or refresh time; no replacement is bought exactly at the horizon endpoint. Operating costs and delivered capacity are discounted at each year's end, with a proportional final partial year. Costs are constant real USD; discounting represents the selected cost of capital. There is no debt repayment schedule, tax model, revenue forecast, or salvage credit.</p>
+      <p>Installed orbital capacity is rounded up to whole modules. Manufacturing includes compute purchase cost plus a USD/kg allowance for non-compute mass. Lifecycles retain identical power/performance per kW at each refresh. Equal cost per rack-hour is a capacity-based threshold, not evidence that a complete orbital system is commercially competitive.</p>
+    </details>
+  </section>
+
+  <section id="mission-sensitivity" class="card" aria-labelledby="sensitivity-title">
+    <h2 id="sensitivity-title" class="card-title">📊 How much do the assumptions matter?</h2>
+    <p>These cases halve or double solar-array mass per m², radiator mass per m², launch price, and failure hazard together, within the input bounds. Everything else stays at your selected values, including manufacturing cost per kilogram; a premium for lighter technology is not included. They are sensitivity cases, not probability ranges or forecasts.</p>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">Case</th><th scope="col">Array / radiator kg/m²</th><th scope="col">Launch USD/kg</th><th scope="col">Failure hazard / year</th><th scope="col">Initial mass</th><th scope="col">Orbit USD/rack-hour</th></tr></thead>
+      <tbody><% @mission_sensitivity.each do |label, changes, result| %>
+        <tr><th scope="row"><%= label %></th><td><%= metric(changes[:panel_kg_m2], '') %> / <%= metric(changes[:radiator_kg_m2], '') %></td><td><%= money(changes[:launch_usd_kg]) %></td><td><%= metric(changes[:failure_hazard_percent], '%') %></td><td><%= mass(result[:initial_mass_kg]) %></td><td><%= money(result[:orbital_usd_rack_hour]) %></td></tr>
+      <% end %></tbody>
+    </table></div>
+    <p>Read the break-even result as a question to investigate: can measured hardware mass, demonstrated lifetime, delivered launch pricing, and operating performance meet those assumptions?</p>
+  </section>
+<% end %>

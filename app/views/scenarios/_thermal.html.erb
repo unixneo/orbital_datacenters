@@ -1,0 +1,46 @@
+<section id="thermal-budget" class="card" aria-labelledby="thermal-budget-title">
+  <h3 id="thermal-budget-title" class="card-title">🌡️ Chip → coolant → radiator temperature budget</h3>
+  <div class="presets">
+    <%= link_to "Explore 63°C with two radiator faces", preset_path(radiator_temperature_c: 63, radiating_sides: 2), class: "chip" %>
+    <%= link_to "Allow a heat-pump scenario", preset_path(heat_pump_enabled: 1), class: "chip" %>
+    <%= link_to "Use passive transport only", preset_path(heat_pump_enabled: 0), class: "chip" %>
+  </div>
+  <% if thermal[:heat_pump_active] %>
+    <div class="notice info" role="status"><strong>Heat-pump scenario active.</strong> The radiator is above the passive ceiling. Estimated compressor power is <%= power(thermal[:heat_pump_power_w]) %>; it is included in array sizing, storage, rejected heat, and the mission budget. This is an assumed cooling cycle, not qualified hardware.</div>
+  <% elsif thermal[:compatible] %>
+    <p class="large-answer">The selected passive temperature path meets the assumed ceilings.</p>
+  <% else %>
+    <div class="notice error" role="status"><strong>The passive temperature path exceeds the selected hardware ceilings.</strong> Radiator area below describes radiative capacity only. Engineering and cost estimates are blocked until the temperature path is compatible. Lower radiator temperature, revise the hardware assumptions, or enable the heat-pump scenario.</div>
+  <% end %>
+  <div class="energy-flow">
+    <div><strong><%= metric(thermal[:estimated_junction_c], '°C') %></strong><span>Estimated hottest junction</span><span>Ceiling <%= metric(inputs[:gpu_junction_limit_c], '°C') %></span></div>
+    <span class="flow-connector" aria-hidden="true">→</span>
+    <div><strong><%= metric(thermal[:coolant_return_c], '°C') %></strong><span>Hot coolant leaving equipment</span></div>
+    <span class="flow-connector" aria-hidden="true">→</span>
+    <div><strong><%= metric(inputs[:radiator_temperature_c], '°C') %></strong><span>Radiator surface</span></div>
+    <span class="flow-connector" aria-hidden="true">↻</span>
+    <div><strong><%= metric(thermal[:coolant_supply_c], '°C') %></strong><span>Coolant returning to equipment</span><span>Ceiling <%= metric(inputs[:coolant_supply_limit_c], '°C') %></span></div>
+  </div>
+  <p class="hint">The arrows show the heat-transport loop. An active heat pump can lift heat to a radiator hotter than the equipment coolant.</p>
+  <dl class="data-list">
+    <div><dt>Highest radiator temperature compatible with passive transport</dt><dd><%= metric(thermal[:passive_radiator_ceiling_c], '°C') %></dd></div>
+    <div><dt>GPU junction headroom / coolant inlet headroom</dt><dd><%= metric(thermal[:junction_headroom_k], 'K') %> / <%= metric(thermal[:inlet_headroom_k], 'K') %></dd></div>
+    <div><dt>Required equipment-loop mass flow</dt><dd><%= metric(thermal[:coolant_flow_kg_s], 'kg/s', precision: 2) %></dd></div>
+    <div><dt>Effective sink exposure per radiator face</dt><dd><%= metric(inputs[:radiator_view_percent], '%') %></dd></div>
+    <% if thermal[:heat_pump_active] %>
+      <div><dt>Cycle evaporator / condenser</dt><dd><%= metric(thermal[:evaporator_k], 'K') %> / <%= metric(thermal[:condenser_k], 'K') %></dd></div>
+      <div><dt>Ideal Carnot cooling COP / assumed cooling COP</dt><dd><%= metric(thermal[:carnot_cooling_cop], '', precision: 2) %> / <%= metric(thermal[:cooling_cop], '', precision: 2) %></dd></div>
+      <div><dt>Base equipment heat / added compressor power</dt><dd><%= power(thermal[:base_load_w]) %> / <%= power(thermal[:heat_pump_power_w]) %></dd></div>
+    <% end %>
+  </dl>
+  <details>
+    <summary>Temperature chain, heat-pump energy, and exposure assumptions</summary>
+    <div class="equation">T<sub>supply</sub> = T<sub>radiator</sub> + approach<br>T<sub>return</sub> = T<sub>supply</sub> + coolant rise<br>T<sub>junction</sub> = T<sub>return</sub> + junction rise</div>
+    <p>The passive radiator ceiling is the smaller of the coolant inlet ceiling minus approach, and the junction ceiling minus all three temperature rises. The junction rise is an assumed effective drop above the hottest coolant for identical parallel equipment modules. The model does not derive it from chip geometry or measured thermal resistance.</p>
+    <p>With active lift, coolant supply is held at the smaller of the inlet ceiling and the junction ceiling minus coolant and junction rises. Evaporator temperature is supply minus approach; condenser temperature is radiator plus approach. Both use kelvin.</p>
+    <div class="equation">COP<sub>cooling,Carnot</sub> = T<sub>cold</sub> / (T<sub>hot</sub> − T<sub>cold</sub>)<br>W = Q<sub>equipment</sub> / COP<sub>cooling</sub><br>Q<sub>radiator</sub> = Q<sub>equipment</sub> + W + battery losses</div>
+    <p>All base onboard equipment heat is lifted. Compressor work and battery losses are assumed to reach the hot-side radiator directly. Compressor electricity is additional to the original overhead multiplier and runs through eclipse storage as well. Added heat-pump mass and manufacturing cost are included in the engineering budget. The cycle is bypassed when passive transport works.</p>
+    <p>Mass flow uses Q/(c<sub>p</sub>ΔT) for a constant-property, single-phase equipment loop. Pressure losses, circulation pump curves, refrigerant selection, minimum operating temperatures, freezing/boiling, compressor reliability, and flight qualification are not established by these calculations.</p>
+    <p>Shade reduces absorbed sunlight but can also obstruct a radiator's view. Stacked faces looking at equally hot neighbors do not provide an additional cold sink. Effective exposure and additional absorbed heat are separate inputs; a detailed enclosure geometry is not solved.</p>
+  </details>
+</section>

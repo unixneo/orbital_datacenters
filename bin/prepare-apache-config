@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Render an additive vhost update. The installer handles backup and activation."""
+import pathlib
+import sys
+
+INCLUDE = "Include /etc/apache2/conf-available/orbiting_datacenters.inc"
+
+
+def render(text):
+    if INCLUDE in text.splitlines():
+        return text
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("RewriteRule ") and "http://127.0.0.1:3002" in line:
+            lines.insert(i, "# Orbiting Datacenters: isolated paths and assets\n" + INCLUDE + "\n\n")
+            return "".join(lines)
+    raise ValueError("Could not locate the existing Stellar proxy rule; no config was changed.")
+
+
+if __name__ == "__main__":
+    source, target = map(pathlib.Path, sys.argv[1:])
+    target.write_text(render(source.read_text()))

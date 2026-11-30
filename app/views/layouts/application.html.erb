@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>Orbiting Datacenters · Power &amp; Heat</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="description" content="Explore the physics of solar-powered datacenters in space. Calculate solar array area, eclipse storage, and radiators from one AI rack to a terawatt.">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <%= favicon_link_tag "#{request.script_name}/favicon.svg", type: "image/svg+xml" %>
+    <%= stylesheet_link_tag "application" %>
+    <%= javascript_include_tag "explorer", defer: true %>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to calculator</a>
+    <main id="main" class="container"><%= yield %></main>
+    <footer class="container">Orbiting Datacenters v<%= ApplicationHelper::APP_VERSION %> · An educational physics model · Built in the style of Stellar Distances</footer>
+  </body>
+</html>

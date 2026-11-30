@@ -1,0 +1,266 @@
+<header class="page-header">
+  <div class="eyebrow">A physics check, from one rack to a terawatt</div>
+  <h1><span aria-hidden="true">🛰️</span> Orbiting Datacenters <span class="version">v<%= ApplicationHelper::APP_VERSION %></span></h1>
+  <p class="subtitle">Follow the energy: sunlight in, computation, heat out.</p>
+  <p class="hint">Inspired by <a href="https://josephfarah.co/">Dr. Joseph Farah</a>, an astrophysicist who studied supernovae at Las Cumbres Observatory and UC Santa Barbara, and his <a href="https://www.youtube.com/watch?v=S1umCJfbJ0w">video on orbital datacenters</a>.</p>
+</header>
+
+<section class="card introduction" aria-labelledby="premise">
+  <h2 id="premise">Plenty of sunlight. No air to carry the heat away.</h2>
+  <p>Space offers strong sunlight, potential relief from grid constraints, and cooling without evaporating water. But a vacuum removes convection. Heat must travel through cold plates, pipes, and radiators before it can leave as infrared light.</p>
+  <p class="hint">Start with power and heat, then explore launch mass, failures, replacement, and lifecycle cost. Engineering and economic results depend on adjustable scenario assumptions.</p>
+</section>
+
+<section class="card" aria-labelledby="configure">
+  <h2 id="configure" class="card-title">⚙️ Build your scenario</h2>
+  <nav class="presets" aria-label="Compute scale presets">
+    <% OrbitalPowerCalculator::PRESETS.each do |label, kw| %>
+      <%= link_to label, preset_path(it_power_kw: kw), class: "chip #{@calculator.inputs[:it_power_kw] == kw ? 'active' : ''}" %>
+    <% end %>
+  </nav>
+  <% if @errors.any? %>
+    <div class="notice error" role="alert">
+      <strong>Please correct these inputs.</strong>
+      <ul><% @errors.each_value do |error| %><li><%= error %></li><% end %></ul>
+    </div>
+  <% end %>
+  <%= form_with url: root_path, method: :get, local: true do %>
+    <div class="form-grid">
+      <%= model_field :it_power_kw, hint: "IT load only. 120 kW is an illustrative AI rack; 1 billion kW is 1 TW." %>
+      <%= model_field :solar_efficiency_percent, hint: "Electrical conversion efficiency at the assumed operating condition." %>
+      <%= model_field :radiator_temperature_c, hint: "Radiator surface, not GPU junction temperature." %>
+    </div>
+    <details <%= 'open' if @calculator.errors.any? %>>
+      <summary>Orbit, thermal environment, and engineering assumptions</summary>
+      <p class="hint">Defaults describe an ideal continuously sunlit, cold-sky case. The eclipsed example is an illustrative duty cycle, not an orbit simulation.</p>
+      <div class="presets">
+        <%= link_to "Continuous sunlight", preset_path(sunlight_percent: 100), class: "chip" %>
+        <%= link_to "Eclipsed LEO example · 62% sunlight", preset_path(sunlight_percent: 62, orbit_period_minutes: 95), class: "chip" %>
+      </div>
+      <div class="form-grid">
+        <%= model_field :overhead_factor, hint: "1.15 means IT plus 15% for circulation, networking, and support. Optional heat-pump compressor power is added separately." %>
+        <%= model_field :array_derating_percent, hint: "Delivered fraction after extra array and electrical losses. Does not include eclipse or incidence angle." %>
+        <%= model_field :incidence_degrees, hint: "0° faces the Sun. Collection falls with cos(angle)." %>
+        <%= model_field :sunlight_percent, hint: "Continuous compute is assumed even in shadow; storage must fill the gap." %>
+        <%= model_field :orbit_period_minutes, hint: "Used only to size storage for one continuous eclipse per orbit." %>
+        <%= model_field :battery_efficiency_percent, hint: "Charge and discharge efficiencies are each the square root of this round-trip value." %>
+        <%= model_field :battery_depth_percent, hint: "Usable fraction of nominal battery energy. No reserve or aging margin is added." %>
+        <%= model_field :emissivity, hint: "1 is an ideal infrared emitter. This is independent of solar cell efficiency." %>
+        <%= model_field :sink_temperature_k, hint: "Equivalent radiative background. 3 K is an ideal unobstructed cold sky, not the temperature of a vacuum." %>
+        <%= model_field :absorbed_flux_w_m2, hint: "Extra absorbed Sun/albedo/Earth heat per emitting face. Do not count the same background in both this input and the sink." %>
+        <div class="form-group">
+          <%= label_tag :radiating_sides, "Radiating sides" %>
+          <%= select_tag :radiating_sides, options_for_select([["One exposed face", 1], ["Two equally exposed faces", 2]], @calculator.inputs[:radiating_sides]&.to_i) %>
+          <p class="hint">Two sides share the exposure and sink assumptions set below. Both need a useful thermal view.</p>
+        </div>
+      </div>
+    </details>
+    <details <%= 'open' if @calculator.errors.keys.any? { |key| %i[radiator_view_percent gpu_junction_limit_c coolant_supply_limit_c junction_to_coolant_delta_k coolant_rise_k coolant_to_radiator_delta_k coolant_specific_heat_j_kg_k heat_pump_enabled heat_pump_carnot_percent].include?(key) } %>>
+      <summary>GPU, coolant, radiator exposure, and optional heat pump</summary>
+      <p class="hint">Thermal defaults dated <%= MissionCalculator::ASSUMPTIONS_DATE %> are illustrative assumptions, not vendor-qualified ratings. Temperature differences use kelvin; 1 K of difference equals 1°C of difference.</p>
+      <div class="form-grid">
+        <% %i[gpu_junction_limit_c coolant_supply_limit_c junction_to_coolant_delta_k coolant_rise_k coolant_to_radiator_delta_k coolant_specific_heat_j_kg_k radiator_view_percent heat_pump_carnot_percent].each do |field| %><%= model_field field %><% end %>
+        <div class="form-group">
+          <%= label_tag :heat_pump_enabled, "Allow a heat pump" %>
+          <%= select_tag :heat_pump_enabled, options_for_select([["Passive heat transport only", 0], ["Allow temperature lift when needed", 1]], @calculator.inputs[:heat_pump_enabled]&.to_i), aria: { invalid: @errors.key?(:heat_pump_enabled) } %>
+          <p class="hint">The model adds compressor power and hardware when needed; passive-compatible temperatures bypass the heat pump.</p>
+        </div>
+      </div>
+    </details>
+    <details <%= 'open' if @mission_calculator.errors.any? %>>
+      <summary>Engineering, operations, and economics assumptions</summary>
+      <div class="notice info"><strong>Illustrative assumptions, set <%= MissionCalculator::ASSUMPTIONS_DATE %>.</strong> These defaults are scenario inputs, not measured orbital-datacenter performance or vendor quotes. The input bounds are exploration limits, not confidence intervals. All monetary values use constant USD.</div>
+      <% MissionCalculator::GROUPS.each do |label, fields| %>
+        <h3><%= label %></h3>
+        <div class="form-grid"><% fields.each do |field| %><%= model_field field %><% end %></div>
+      <% end %>
+    </details>
+    <div class="form-actions"><button type="submit">Calculate power &amp; cooling</button><%= link_to "Reset assumptions", root_path, class: "text-link" %></div>
+  <% end %>
+</section>
+
+<% if @result %>
+  <% r = @result; inputs = @calculator.inputs %>
+  <section id="results" aria-labelledby="results-title">
+    <div class="section-heading">
+      <h2 id="results-title">Your <%= power(r[:it_power_w]) %> IT scenario</h2>
+      <span class="badge"><%= inputs[:sunlight_percent] == 100 ? 'Continuous sunlight assumption' : 'Eclipse storage included' %></span>
+    </div>
+    <% if inputs[:sink_temperature_k] <= 3 && inputs[:absorbed_flux_w_m2].zero? %>
+      <div class="notice info"><strong>Ideal cold-sky thermal case.</strong> Zero external heating is a favorable reference, not a typical LEO environment. Try a warmer sink or additional absorbed heat to see the penalty.</div>
+    <% end %>
+    <% unless r[:radiator_sheet_area_m2] %>
+      <div class="notice error" role="status"><strong>No finite radiator size at this temperature.</strong> Each face absorbs at least as much heat as it emits. More area cannot solve this; change the surface temperature, exposure, or thermal environment.</div>
+    <% end %>
+    <div class="metric-grid">
+      <article class="card metric solar"><div class="metric-label">☀️ Active solar collection area</div><strong class="metric-value"><%= area(r[:solar_area_m2]) %></strong><p>Delivers <%= power(r[:array_power_w]) %> during sunlight, including recharge.</p></article>
+      <article class="card metric thermal"><div class="metric-label">🌡️ Radiator sheet area</div><strong class="metric-value"><%= area(r[:radiator_sheet_area_m2]) %></strong><p><%= inputs[:radiating_sides].to_i %> emitting <%= inputs[:radiating_sides] == 1 ? 'face' : 'faces' %>, at <%= metric(inputs[:radiator_temperature_c], '°C') %>.</p></article>
+      <article class="card metric"><div class="metric-label">Total continuous electrical load</div><strong class="metric-value"><%= power(r[:load_w]) %></strong><p>IT, system overhead, and any heat-pump compressor power.</p></article>
+      <article class="card metric"><div class="metric-label">Peak onboard heat to reject</div><strong class="metric-value"><%= power(r[:heat_peak_w]) %></strong><p>Includes the larger sunlight or eclipse battery-loss load.</p></article>
+    </div>
+    <%= render "thermal", thermal: r[:thermal], result: r, inputs: inputs %>
+
+    <p class="hint">These four values are the physics baseline. The <a href="#engineering-results">engineering budget below</a> adds installed spare capacity, whole-module rounding, solar aging, radiator margin, and contingency storage.</p>
+    <% if @mission[:sized] %>
+      <div class="notice info"><strong>Engineering check with your assumptions:</strong> the initial fleet is <%= mass(@mission[:initial_mass_kg]) %>, requiring at least <%= @mission[:launches_per_deployment] %> payload-equivalent <%= @mission[:launches_per_deployment] == 1 ? 'launch' : 'launches' %>. The <a href="#lifecycle-economics">lifecycle comparison</a> includes fleet replacement, operations, and available compute. All added engineering and price defaults are illustrative.</div>
+    <% end %>
+
+    <section class="card" aria-labelledby="energy-path">
+      <h3 id="energy-path" class="card-title">🔌 Where the energy goes</h3>
+      <p>The Sun's output spreads over a sphere: S = L<sub>Sun</sub> / (4πr²). At Earth's distance, a surface facing the Sun receives about 1,361 W/m² before conversion losses. This model stays at that distance. The benefit of a favorable orbit is long illumination without atmospheric losses; it does not multiply the sunlight available per square meter.</p>
+      <div class="energy-flow">
+        <div><span class="flow-symbol" aria-hidden="true">☀️</span><strong><%= power(r[:solar_incident_power_w]) %></strong><span>Sunlight intercepted</span></div>
+        <span class="flow-connector" aria-hidden="true">→</span>
+        <div><span class="flow-symbol" aria-hidden="true">▦</span><strong><%= power(r[:array_power_w]) %></strong><span>Delivered array output in sun</span></div>
+        <span class="flow-connector" aria-hidden="true">→</span>
+        <div><span class="flow-symbol" aria-hidden="true">▤</span><strong><%= power(r[:load_w]) %></strong><span>Continuous onboard load</span></div>
+        <span class="flow-connector" aria-hidden="true">→</span>
+        <div><span class="flow-symbol" aria-hidden="true">〰</span><strong><%= power(r[:heat_peak_w]) %></strong><span>Peak radiator heat load</span></div>
+      </div>
+      <p class="hint">The array column is a sunlight rate; the load column runs all orbit. Recharge power goes through storage. Solar energy not delivered electrically is reflected or dissipated around the arrays and power system; it is not all assigned to the compute radiator. Local array thermal design is outside this model.</p>
+      <div class="equation">P<sub>load</sub> = P<sub>IT</sub> × overhead + W<sub>heat pump</sub> &nbsp; · &nbsp; P<sub>sun</sub> = P<sub>load</sub>[1 + (1 − f)/(fη<sub>b</sub>)]</div>
+      <div class="equation">A<sub>solar</sub> = P<sub>sun</sub> / [1,361 × η<sub>solar</sub> × delivery × cos(θ)]</div>
+      <p>With these assumptions, each square meter delivers <strong><%= metric(r[:delivered_solar_flux_w_m2], 'W') %></strong> in sunlight. Panel spacing, structure, shadow avoidance, and redundancy add to the deployed system.</p>
+    </section>
+
+    <div class="two-column">
+      <section class="card" aria-labelledby="storage-title">
+        <h3 id="storage-title" class="card-title">🔋 What happens in shadow?</h3>
+        <% if r[:eclipse_minutes].zero? %>
+          <p class="large-answer">No eclipse storage in this ideal case.</p>
+          <p>That follows from the 100% sunlight assumption. A real mission still needs contingency power and must examine seasonal eclipses and pointing interruptions.</p>
+        <% else %>
+          <dl class="data-list">
+            <div><dt>Eclipse duration</dt><dd><%= metric(r[:eclipse_minutes], 'minutes') %></dd></div>
+            <div><dt>Energy delivered during eclipse</dt><dd><%= metric(r[:eclipse_energy_wh] / 1000, 'kWh') %></dd></div>
+            <div><dt>Nominal battery capacity</dt><dd><%= metric(r[:battery_capacity_wh] / 1000, 'kWh') %></dd></div>
+            <div><dt>Orbit-average storage loss</dt><dd><%= power(r[:battery_average_loss_w]) %></dd></div>
+          </dl>
+          <p class="hint">Capacity includes discharge loss and usable depth. Arrays also cover recharge losses. No emergency reserve, battery degradation, or power-rate limit is included.</p>
+        <% end %>
+      </section>
+      <section class="card" aria-labelledby="iss-title">
+        <h3 id="iss-title" class="card-title">🛰️ A spaceflight reference</h3>
+        <p class="large-answer"><%= metric(r[:iss_heat_capacity_equivalents], '×', precision: 2) %> the ISS EATCS design heat capacity</p>
+        <p>NASA documented <strong>70 kW</strong> of total design heat rejection for the ISS External Active Thermal Control System. This compares heat capacity, not radiator area: temperatures, geometry, and operating conditions differ.</p>
+        <p class="hint"><a href="https://www.nasa.gov/wp-content/uploads/2023/05/162182main-sts-116-press-kit.pdf#page=62">NASA STS-116 press kit, ATCS overview</a></p>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="radiation-title">
+      <h3 id="radiation-title" class="card-title">🌡️ Cooling is a surface-area problem</h3>
+      <div class="equation">q<sub>net</sub> = Fεσ(T<sub>radiator</sub>⁴ − T<sub>sink</sub>⁴) − q<sub>absorbed</sub></div>
+      <div class="equation">A<sub>emitting</sub> = Q<sub>peak</sub> / q<sub>net</sub> &nbsp; · &nbsp; A<sub>sheet</sub> = A<sub>emitting</sub> / exposed faces</div>
+      <dl class="data-list inline-data">
+        <div><dt>Net cooling per physical face area</dt><dd><%= metric(r[:net_radiative_flux_w_m2], 'W/m²') %></dd></div>
+        <div><dt>Total radiator face area</dt><dd><%= area(r[:radiator_emitting_area_m2]) %></dd></div>
+      </dl>
+      <p>Stefan–Boltzmann temperatures use kelvin: 90°C and 30°C are 363.15 K and 303.15 K. Their ideal emitted-flux ratio is about 2.06, not 81. The GPU junction, coolant, and radiator temperatures are distinct; the thermal budget above checks their assumed relationship.</p>
+      <p class="hint">F is the selected effective exposure fraction. The remaining area is assumed to see surfaces at the radiator's own temperature and exchange zero net heat with them. Extra absorbed heat is per full face area and is not scaled by F. A general surface-to-surface view-factor network is not modeled. Detailed pressure drop, pump curves, heat-pipe limits, fluid phase limits, and nonuniform radiator temperatures remain excluded.</p>
+
+      <% @chart_max = [@calculator.net_radiative_flux(120), 1].max %>
+      <div class="chart-header"><h4>Temperature explorer</h4><span class="hint">Same thermal environment · one emitting face</span></div>
+      <svg class="flux-chart" viewBox="0 0 660 260" role="img" aria-labelledby="chart-title chart-description">
+        <title id="chart-title">Net heat rejection versus radiator temperature</title>
+        <desc id="chart-description">Positive cooling flux increases with the fourth power of absolute temperature. Nonpositive flux is drawn at zero; no finite area can cool the load there.</desc>
+        <% [0, 0.5, 1].each do |fraction| %>
+          <line x1="50" y1="<%= 220 - fraction * 180 %>" x2="620" y2="<%= 220 - fraction * 180 %>" class="gridline" />
+          <text x="43" y="<%= 224 - fraction * 180 %>" text-anchor="end"><%= (@chart_max * fraction).round %></text>
+        <% end %>
+        <polyline points="<%= flux_curve_points %>" class="flux-line" />
+        <% [0, 30, 60, 90, 120].each do |temperature| %><text x="<%= 50 + temperature * 4.75 %>" y="242" text-anchor="middle"><%= temperature %>°C</text><% end %>
+        <text x="50" y="20">Net cooling, W/m²</text>
+        <circle id="curve-marker" r="5" fill="#ea580c" cx="<%= 50 + [[inputs[:radiator_temperature_c], 0].max, 120].min * 4.75 %>" cy="<%= 220 - [[@calculator.net_radiative_flux([[inputs[:radiator_temperature_c], 0].max, 120].min), 0].max, @chart_max].min / @chart_max * 180 %>" />
+      </svg>
+      <div id="temperature-explorer" data-emissivity="<%= inputs[:emissivity] %>" data-sink="<%= inputs[:sink_temperature_k] %>" data-absorbed="<%= inputs[:absorbed_flux_w_m2] %>" data-sides="<%= inputs[:radiating_sides] %>" data-chart-max="<%= @chart_max %>"
+        data-view-percent="<%= inputs[:radiator_view_percent] %>" data-base-load="<%= r[:base_load_w] %>" data-sunlight="<%= inputs[:sunlight_percent] / 100 %>" data-battery-efficiency="<%= inputs[:battery_efficiency_percent] / 100 %>"
+        data-junction-limit="<%= inputs[:gpu_junction_limit_c] %>" data-inlet-limit="<%= inputs[:coolant_supply_limit_c] %>" data-junction-delta="<%= inputs[:junction_to_coolant_delta_k] %>" data-coolant-rise="<%= inputs[:coolant_rise_k] %>" data-approach="<%= inputs[:coolant_to_radiator_delta_k] %>" data-pump-enabled="<%= inputs[:heat_pump_enabled] %>" data-carnot-percent="<%= inputs[:heat_pump_carnot_percent] %>">
+        <label for="explorer-temperature">Explore radiator surface temperature: <output id="explorer-temperature-label" for="explorer-temperature"><%= [[inputs[:radiator_temperature_c], 0].max, 120].min %>°C</output></label>
+        <input id="explorer-temperature" type="range" min="0" max="120" step="1" value="<%= [[inputs[:radiator_temperature_c], 0].max, 120].min %>">
+        <p id="explorer-readout" aria-live="polite">Move the slider to compare cooling flux and radiator sheet area.</p>
+        <button type="button" id="apply-temperature" class="secondary-button" hidden>Use this temperature in the scenario</button>
+        <p class="hint">Explorer range: 0–120°C. The preview checks the temperature path and recalculates compressor power and radiator area. Apply it to update solar collection, mass, and lifecycle costs. The main input supports −100–200°C.</p>
+        <noscript><p>Enter a different temperature in the form to recalculate. The chart and comparison table work without JavaScript.</p></noscript>
+      </div>
+      <div class="table-scroll"><table>
+        <caption>Temperature sensitivity with the same equipment and environment. Heat-pump work changes the radiator load where active. An incompatible passive row shows radiative area only.</caption>
+        <thead><tr><th scope="col">Surface temperature</th><th scope="col">Net flux / face</th><th scope="col">Sheet area</th><th scope="col">Compressor power</th><th scope="col">Temperature path</th></tr></thead>
+        <tbody><% [20, 40, 63, 80, 100].each do |temperature| %>
+          <% comparison = @calculator.with(radiator_temperature_c: temperature).calculate %>
+          <tr><th scope="row"><%= temperature %>°C</th><td><%= metric(comparison[:net_radiative_flux_w_m2], 'W/m²') %></td><td><%= area(comparison[:radiator_sheet_area_m2]) %></td><td><%= power(comparison[:heat_pump_power_w]) %></td><td><%= comparison[:thermal][:heat_pump_active] ? 'Heat pump (assumed)' : comparison[:thermal][:compatible] ? 'Passive path meets ceilings' : 'Exceeds passive ceiling' %></td></tr>
+        <% end %></tbody>
+      </table></div>
+    </section>
+
+    <section class="card" aria-labelledby="scale-title">
+      <h3 id="scale-title" class="card-title">📐 From one rack to a terawatt</h3>
+      <p>This is the physics baseline at different IT loads, before the engineering margins and spare capacity below. Power, collector area, radiator area, and eclipse battery energy scale linearly here. A terawatt is a scenario, not a verified deployment forecast.</p>
+      <div class="table-scroll"><table>
+        <caption>Square dimensions cover active solar panels only. Radiators, computers, batteries, supporting structures, and spacing are additional. Panels may be distributed across many spacecraft; the square is an area comparison.</caption>
+        <thead><tr><th scope="col">IT scale</th><th scope="col">Solar-panel area</th><th scope="col">Radiator sheets</th><th scope="col">Eclipse battery</th></tr></thead>
+        <tbody><% @scales.each do |label, result| %>
+          <tr>
+            <th scope="row"><%= link_to label, preset_path(it_power_kw: result[:it_power_w] / 1000) %></th>
+            <td>
+              <%= area(result[:solar_area_m2]) %>
+              <div class="hint">Solar panels only: equivalent to a square approximately <%= square_dimensions(result[:solar_area_m2]) %></div>
+            </td>
+            <td><%= area(result[:radiator_sheet_area_m2]) %></td>
+            <td><%= metric(result[:battery_capacity_wh] / 1000, 'kWh') %></td>
+          </tr>
+        <% end %></tbody>
+      </table></div>
+      <p class="hint">Zero eclipse storage means continuous sunlight was assumed. The engineering model below adds the selected contingency battery reserve, even in continuous sunlight.</p>
+    </section>
+    <%= render "mission", mission: @mission, assumptions: @mission_calculator.inputs %>
+  </section>
+<% end %>
+
+<section class="card" aria-labelledby="thermos-title">
+  <h2 id="thermos-title" class="card-title">🧪 Cold does not mean good at cooling</h2>
+  <p>A thermos reduces heat transfer by removing air. Space has the same missing convection channel. A cold radiative background helps, but the rate still depends on surface temperature, emissivity, exposed area, and incoming radiation.</p>
+  <div class="table-scroll"><table>
+    <caption>Illustrative surface heat flux, not complete cooling-system performance</caption>
+    <thead><tr><th scope="col">Heat-transfer route</th><th scope="col">Assumption</th><th scope="col">Heat flux</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Radiation to cold sky</th><td>40°C surface, ε = 0.9, 3 K sink, no added heat</td><td><%= metric(0.9 * OrbitalPowerCalculator::STEFAN_BOLTZMANN * (313.15**4 - 3**4), 'W/m²') %></td></tr>
+      <tr><th scope="row">Still-air convection</th><td>h = 10 W/m²K, surface 20 K above air</td><td>200 W/m²</td></tr>
+      <tr><th scope="row">Fan-driven convection</th><td>h = 50 W/m²K, surface 20 K above air</td><td>1,000 W/m²</td></tr>
+      <tr><th scope="row">Forced-water convection</th><td>h = 1,000 W/m²K, surface 20 K above water</td><td>20,000 W/m²</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">Convection uses q = hΔT. Coefficients here are illustrative choices within textbook ranges; actual values depend on flow and geometry. Air and water move heat to a separate sink; they do not destroy it. A closed liquid loop can move heat inside a spacecraft, but its final rejection to space is radiative.</p>
+</section>
+
+<section class="card" aria-labelledby="reality-title">
+  <h2 id="reality-title" class="card-title">🔎 What still needs a mission design</h2>
+  <div class="reality-grid">
+    <div><h3>Repair &amp; replacement</h3><p>A failed accelerator, pump, or power converter needs redundancy, robotic servicing, or replacement spacecraft. Routine rack maintenance becomes a mission design problem.</p></div>
+    <div><h3>Pointing &amp; geometry</h3><p>Arrays seek sunlight; radiators need a favorable thermal view. Earth, neighboring panels, self-shadowing, and seasonal eclipse geometry constrain both.</p></div>
+    <div><h3>Radiation &amp; connectivity</h3><p>Electronics need radiation testing and fault recovery. Distributed compute also needs adequate inter-satellite bandwidth, ground links, and station keeping.</p></div>
+    <div><h3>Mass &amp; lifetime</h3><p>The scenario model estimates mass and replacement costs. Qualification, detailed structural design, shielding performance, debris risk, launch volume, and achievable service life still require engineering evidence.</p></div>
+  </div>
+</section>
+
+<section class="card sources" aria-labelledby="sources-title">
+  <h2 id="sources-title" class="card-title">📚 Sources &amp; model notes</h2>
+  <p>Inspired by <a href="https://www.youtube.com/watch?v=S1umCJfbJ0w">the original whiteboard video on orbital datacenters</a>. Physical constants and technical context use the references below. The engineering, reliability, and price defaults are illustrative assumptions dated <%= MissionCalculator::ASSUMPTIONS_DATE %>, not values asserted by those sources.</p>
+  <ul>
+    <li><a href="https://data.giss.nasa.gov/modelforce/solar.irradiance/">NASA GISS · Solar irradiance</a> — the 1,361 W/m² solar reference at Earth's orbital distance.</li>
+    <li><a href="https://physics.nist.gov/cgi-bin/cuu/Value?sigma">NIST CODATA · Stefan–Boltzmann constant</a> — σ = 5.670374419 × 10⁻⁸ W m⁻² K⁻⁴.</li>
+    <li><a href="https://www.nasa.gov/smallsat-institute/sst-soa/thermal-control/">NASA · Spacecraft thermal control</a> — thermal environments, radiators, and heat transport.</li>
+    <li><a href="https://www.nasa.gov/wp-content/uploads/2023/05/162182main-sts-116-press-kit.pdf#page=62">NASA · ISS ATCS design overview</a> — 35 kW per EATCS loop, 70 kW total design capacity.</li>
+    <li><a href="https://developer.nvidia.com/blog/nvidia-contributes-nvidia-gb200-nvl72-designs-to-open-compute-project/">NVIDIA · GB200 NVL72 design</a> — 120 kW rack cooling reference; our rack input is illustrative, not a flight-qualified server.</li>
+    <li><a href="https://research.google/blog/exploring-a-space-based-scalable-ai-infrastructure-system-design/">Google Research · Project Suncatcher</a> — the orbit, radiation, and interconnect research behind a proposed space-compute architecture.</li>
+    <li><a href="https://pages.mtu.edu/~fmorriso/cm3120/typical_values_heat_transfer_coefficient.pdf">Incropera et al. · Typical convection coefficients, hosted by Michigan Tech</a> — context for the illustrative air and water comparison.</li>
+    <li><a href="https://www.gao.gov/products/gao-26-109012">U.S. GAO · Data Centers in Space, April 2026</a> — engineering maturity, operational risks, and economic barriers; not a source for this model's price assumptions.</li>
+    <li><a href="https://www.nasa.gov/smallsat-institute/sst-soa/power-subsystems/">NASA · Spacecraft power systems</a> — context for arrays, storage, and degradation; performance depends on design and environment.</li>
+    <li><a href="https://openstax.org/books/university-physics-volume-2/pages/4-5-the-carnot-cycle">OpenStax · Carnot cycle and refrigerators</a> — the ideal cooling COP used as a thermodynamic upper bound for the optional heat-pump scenario.</li>
+  </ul>
+  <details>
+    <summary>Energy bookkeeping and limits</summary>
+    <p>All continuous onboard electrical load is treated as heat; exported optical/radio power is neglected. Solar and delivery efficiencies, overhead, and battery performance are user assumptions. Battery charge and discharge efficiencies are both √η<sub>b</sub>. Nominal battery capacity is P<sub>load</sub> × eclipse hours / (√η<sub>b</sub> × usable depth).</p>
+    <p>The radiator is sized for the larger of P<sub>load</sub> plus charge losses in sunlight and P<sub>load</sub> plus discharge losses in eclipse. Thermal transients and additional engineering margins are not calculated. This is a steady two-phase budget, not a coupled orbital/thermal simulation. An effective sink is a simplified radiative background, not a gas temperature. Avoid counting the same incoming heat in both the sink and the absorbed-flux input.</p>
+    <p>Hot electronics, high-efficiency cells, and two-sided radiators are exploratory settings, not guaranteed hardware capabilities. The engineering and lifecycle modules add explicit mass, reserve, degradation, availability, and price assumptions to this physics baseline. Results describe the selected scenario, not a flight-qualified design or a forecast. Source links checked 30 November 2026.</p>
+  </details>
+</section>

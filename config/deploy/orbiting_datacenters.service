@@ -1,0 +1,22 @@
+[Unit]
+Description=Orbiting Datacenters Rails application
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/var/orbiting_datacenters
+Environment="PATH=/root/.rbenv/versions/3.2.2/bin:/usr/local/bin:/usr/bin:/bin"
+EnvironmentFile=/var/orbiting_datacenters/.env.production
+ExecStart=/root/.rbenv/versions/3.2.2/bin/bundle exec puma -C config/puma.live.rb
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

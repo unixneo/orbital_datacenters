@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# Install the reviewed www.unix.com /orbiting_datacenters/ configuration on the real host.
+set -euo pipefail
+if [[ $EUID -ne 0 ]]; then
+  echo "Run this installer as root: sudo /var/orbiting_datacenters/bin/deploy-live" >&2
+  exit 1
+fi
+
+app_dir=/var/orbiting_datacenters
+ruby_bin=/root/.rbenv/versions/3.2.2/bin
+site=/etc/apache2/sites-enabled/001-unix-le-ssl.conf
+proxy_include=/etc/apache2/conf-available/orbiting_datacenters.inc
+unit=orbiting_datacenters.service
+export PATH="$ruby_bin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+cd "$app_dir"
+test -f "$site"
+test -x "$ruby_bin/ruby"
+test -x "$ruby_bin/bundle"
+systemctl is-active --quiet apache2
+apache2ctl configtest
+bundle check
+
+# Refuse to replace an unrelated process that already owns the selected port.
+if ! systemctl is-active --quiet "$unit"; then
+  python3 - <<'PY'
+import socket
+with socket.socket() as listener:
+    try:
+        listener.bind(('127.0.0.1', 3003))
+    except OSError as error:
+        raise SystemExit('Port 3003 is unavailable; existing services were not changed: ' + str(error))
+PY
+fi
+
+# Never overwrite an existing application secret.
+if [[ ! -f .env.production ]]; then
+  (umask 077; "$ruby_bin/ruby" -rsecurerandom -e '
+    File.open(".env.production", File::WRONLY | File::CREAT | File::EXCL, 0600) do |file|
+      file.puts "SECRET_KEY_BASE=#{SecureRandom.hex(64)}"
+      file.puts "RAILS_ENV=development"
+      file.puts "RAILS_RELATIVE_URL_ROOT=/orbiting_datacenters"
+      file.puts "ASSUME_SSL=true"
+      file.puts "RAILS_SERVE_STATIC_FILES=true"
+    end
+  ')
+fi
+chmod 600 .env.production
+# Migrate the existing hosting settings while preserving the application secret.
+python3 - <<'PY'
+from pathlib import Path
+p = Path('.env.production')
+settings = {'RAILS_ENV': 'development', 'RAILS_RELATIVE_URL_ROOT': '/orbiting_datacenters'}
+lines = [line for line in p.read_text().splitlines() if line.split('=', 1)[0] not in settings]
+p.write_text('\n'.join(lines + [f'{key}={value}' for key, value in settings.items()]) + '\n')
+PY
+for setting in RAILS_ENV=development RAILS_RELATIVE_URL_ROOT=/orbiting_datacenters ASSUME_SSL=true; do
+  if ! grep -qxF "$setting" .env.production; then
+    echo "Existing .env.production does not contain $setting; review it before deploying." >&2
+    exit 1
+  fi
+done
+
+echo "Checking the application for live development mode..."
+RAILS_ENV=test PARALLEL_WORKERS=1 bin/rails test
+node test/javascript/explorer_test.js
+
+install -m 644 config/deploy/orbiting_datacenters.service "/etc/systemd/system/$unit"
+systemctl daemon-reload
+systemctl enable "$unit"
+systemctl restart "$unit"
+healthy=false
+for attempt in {1..20}; do
+  if curl --silent --fail --max-time 2 -H 'Host: www.unix.com' http://127.0.0.1:3003/orbiting_datacenters/up >/dev/null; then
+    healthy=true
+    break
+  fi
+  sleep 1
+done
+if [[ $healthy != true ]]; then
+  echo "Rails did not become healthy; Apache has not been changed." >&2
+  journalctl -u "$unit" -n 30 --no-pager
+  exit 1
+fi
+
+backup_dir="$app_dir/tmp/deploy-backups/$(date +%Y%m%d-%H%M%S)-$$"
+mkdir -p "$backup_dir"
+chmod 700 "$backup_dir"
+cp -p "$site" "$backup_dir/site.conf"
+include_existed=false
+if [[ -f "$proxy_include" ]]; then
+  cp -p "$proxy_include" "$backup_dir/proxy.inc"
+  include_existed=true
+fi
+bin/prepare-apache-config "$site" "$backup_dir/candidate.conf"
+install -m 644 config/deploy/apache.conf "$proxy_include"
+cat "$backup_dir/candidate.conf" > "$site"
+restore_proxy() {
+  cat "$backup_dir/site.conf" > "$site"
+  if [[ $include_existed == true ]]; then
+    cp -p "$backup_dir/proxy.inc" "$proxy_include"
+  else
+    rm -f "$proxy_include"
+  fi
+}
+if ! apache2ctl configtest; then
+  restore_proxy
+  echo "Apache validation failed; its previous configuration was restored." >&2
+  exit 1
+fi
+if ! systemctl reload apache2; then
+  restore_proxy
+  echo "Apache reload failed; its previous configuration was restored." >&2
+  exit 1
+fi
+
+echo "Checking the public page and scenario query..."
+curl --fail --silent --show-error --max-time 20 https://www.unix.com/orbiting_datacenters/ > "$backup_dir/live.html"
+grep -q 'Orbiting Datacenters' "$backup_dir/live.html"
+curl --fail --silent --show-error --max-time 20 'https://www.unix.com/orbiting_datacenters/?it_power_kw=1000000&radiating_sides=2&sunlight_percent=62' > "$backup_dir/scenario.html"
+grep -q 'Your 1 GW IT scenario' "$backup_dir/scenario.html"
+python3 - "$backup_dir/live.html" <<'PY'
+import html.parser, pathlib, subprocess, sys
+class Assets(html.parser.HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        path = a.get('src') if tag == 'script' else a.get('href') if tag == 'link' and a.get('rel') in ('stylesheet', 'icon') else None
+        if path:
+            if not path.startswith('/orbiting_datacenters/'):
+                raise RuntimeError('Unscoped asset URL: ' + path)
+            subprocess.run(['curl', '--fail', '--silent', '--show-error', '--max-time', '20', '-o', '/dev/null', 'https://www.unix.com' + path], check=True)
+Assets().feed(pathlib.Path(sys.argv[1]).read_text())
+PY
+echo "Live: https://www.unix.com/orbiting_datacenters/"
+echo "Apache backup: $backup_dir"
