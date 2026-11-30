@@ -19,7 +19,7 @@ R₀ = F × n × A × d
 
 The expected target hits per fragment are `nAd`. Multiplying by `F` estimates the next generation of catastrophic collisions. In this simplified branching interpretation, `R₀ > 1` means each generation can produce more collisions than the preceding one.
 
-The shell volume approximation is `V ≈ 4πR²Δh`, where `R` is the mean orbital radius and `Δh` the shell thickness. Target density is failed satellites divided by that volume. The app implements these calculations in `CascadeEstimate` using SI-to-kilometer area conversion and the PDF’s rounded seconds per year.
+The shell volume approximation is `V ≈ 4πR²Δh`, where `R` is the mean orbital radius and `Δh` the shell thickness. Target density is failed satellites divided by that volume. For the modeled 56–500 km thicknesses and roughly 7,200 km radii, using the exact difference between outer and inner sphere volumes barely changes the result. The app implements these calculations in `CascadeEstimate` using SI-to-kilometer area conversion and the PDF’s rounded seconds per year.
 
 ## Displayed scenarios
 
@@ -51,7 +51,7 @@ The page also reports simulator outputs quoted by the PDF: approximately `R₀ =
 ## Scope and caveats
 
 - This is the PDF author’s collision-reproduction estimate, not a prediction of when a collision will occur or proof that all of LEO will become unusable.
-- The simple calculation assumes uniform target density in a shell or broad region, fixed area and relative speed, a fixed fragment yield, and a fixed lifetime. It does not propagate orbital elements or model the detailed spatial distribution of fragments.
+- The simple calculation assumes uniform target density in a shell or broad region, fixed area and relative speed, a fixed fragment yield, and a fixed lifetime. In particular, `d = vτ` treats 10 km/s as a constant relative speed for the fragment’s entire lifetime and multiplies it by that lifetime as though it were straight-line travel through a static population. Debris sharing a similar orbit can have much lower relative speed, while crossing or differently inclined orbits can have higher relative speed. Real collision risk depends on orbital planes, phases, fragment velocity distributions, and the time fragments spend in populated altitudes. The calculation does not propagate orbital elements or model the detailed spatial distribution of fragments; its reproduction numbers are scenario estimates, not robust predictions of cascade growth.
 - Functioning spacecraft are assumed to avoid every tracked object in the baseline; only failed satellites count as targets. The estimate does not include untracked debris in `n`.
 - The PDF’s table of per-group shell maxima sums to 1,198,120, while the FCC order authorizes a maximum of 1,000,000 total satellites. Those group maxima cannot all be populated simultaneously. Accordingly, the 503,630 upper-band case and 800,000-above-600-km case are separate scenarios, not additive populations.
 - The 2025 Lewis–Kessler critical-population threshold and the simple `R₀` calculation are related but distinct models. The page keeps those findings separate.
