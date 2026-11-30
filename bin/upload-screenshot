@@ -1,0 +1,2 @@
+#!/bin/sh
+scp "/var/folders/kk/gmchl5450p5c1pj47d8n4s3r0000gn/T/TemporaryItems/NSIRD_screencaptureui_psIfDC/Screenshot 2026-11-30 at 9.04.10 PM.png" neo@www.unix.com:/tmp/orbiting-screenshot.png

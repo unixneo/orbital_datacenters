@@ -1,0 +1,74 @@
+<header class="page-header">
+  <div class="eyebrow">A second physics check · orbital debris</div>
+  <h1><span aria-hidden="true">🌍</span> Could 500,000 stations trigger a debris cascade?</h1>
+  <p class="subtitle">The video’s central question, worked through with its companion estimate: do collision fragments fall away, or cause more collisions before they decay?</p>
+  <p class="hint">Based on <a href="https://www.youtube.com/watch?v=piuEOeBkNQc">Astraveo’s Kessler-syndrome analysis</a> and <a href="https://drive.google.com/file/d/1H5H7UYUvWFmgTcLQhcKI7dFyGwNzO4oe/view">Joseph R. Farah’s 28 November 2026 derivation (PDF v2.1)</a>.</p>
+</header>
+
+<section class="card introduction" aria-labelledby="answer-title">
+  <h2 id="answer-title">The estimate’s answer: reproduction number far above 1</h2>
+  <p>The PDF estimates <strong><%= number_with_precision(@cascade_scenarios[0][:reproduction_number], precision: 0) %></strong> new catastrophic collisions per collision in the 946–1,002 km band, and about <strong><%= number_with_precision(@cascade_scenarios[1][:reproduction_number], precision: 0) %></strong> when fragments are spread across the much wider 600–1,100 km region. In this simplified model, <em>R</em><sub>0</sub> = 1 is the break-even point. Both estimates stay above it even when only failed satellites are counted as targets and functioning satellites are assumed to avoid every tracked object.</p>
+  <p class="hint">These are Fermi estimates from the cited PDF, not a prediction that a collision is imminent or a full orbital simulation. The author’s more detailed simulator reports higher shell-specific values under additional assumptions.</p>
+</section>
+
+<section class="card" aria-labelledby="model-title">
+  <h2 id="model-title" class="card-title">🧮 The PDF’s model: one collision’s descendants</h2>
+  <div class="equation">R<sub>0</sub> = F × n A d &nbsp; = &nbsp; lethal fragments per collision × expected hits per fragment</div>
+  <p>For one fragment, the expected number of targets hit is <em>nAd</em>: target density <em>n</em>, times target cross-section <em>A</em>, times distance traveled <em>d</em>. Each catastrophic hit then produces about <em>F</em> new fragments capable of catastrophically breaking another satellite. When <em>R</em><sub>0</sub> &gt; 1, each modeled generation can produce more collisions than the one before it.</p>
+  <div class="table-scroll"><table>
+    <caption>Recomputed directly from the rounded central inputs in the PDF. Values are approximate.</caption>
+    <thead><tr><th scope="col">Quantity</th><th scope="col">Dense upper band</th><th scope="col">Spread-region case</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Satellites counted</th><td><%= number_with_delimiter(@cascade_scenarios[0][:satellites]) %></td><td><%= number_with_delimiter(@cascade_scenarios[1][:satellites]) %></td></tr>
+      <tr><th scope="row">Failed satellites at 1%</th><td><%= number_with_delimiter(@cascade_scenarios[0][:failed_satellites].round) %></td><td><%= number_with_delimiter(@cascade_scenarios[1][:failed_satellites].round) %></td></tr>
+      <tr><th scope="row">Assumed volume</th><td><%= number_with_delimiter((@cascade_scenarios[0][:volume_km3] / 1e9).round(1)) %> billion km³</td><td><%= number_with_delimiter((@cascade_scenarios[1][:volume_km3] / 1e9).round(1)) %> billion km³</td></tr>
+      <tr><th scope="row">Failed-target density, n</th><td><%= number_with_precision(@cascade_scenarios[0][:density_per_km3], precision: 2, significant: true) %> km⁻³</td><td><%= number_with_precision(@cascade_scenarios[1][:density_per_km3], precision: 2, significant: true) %> km⁻³</td></tr>
+      <tr><th scope="row">Mean target cross-section, A</th><td colspan="2">400 m² = 4 × 10⁻⁴ km²</td></tr>
+      <tr><th scope="row">Fragment lifetime assumed</th><td><%= @cascade_scenarios[0][:fragment_lifetime_years] %> years</td><td><%= @cascade_scenarios[1][:fragment_lifetime_years] %> years</td></tr>
+      <tr><th scope="row">Relative speed assumed</th><td colspan="2">10 km/s</td></tr>
+      <tr><th scope="row">Expected target hits per fragment, nAd</th><td><%= number_with_precision(@cascade_scenarios[0][:collisions_per_fragment], precision: 2) %></td><td><%= number_with_precision(@cascade_scenarios[1][:collisions_per_fragment], precision: 2) %></td></tr>
+      <tr class="result-row"><th scope="row">R<sub>0</sub> with 100 lethal fragments per collision</th><td><strong><%= number_with_precision(@cascade_scenarios[0][:reproduction_number], precision: 0) %></strong></td><td><strong><%= number_with_precision(@cascade_scenarios[1][:reproduction_number], precision: 0) %></strong></td></tr>
+    </tbody>
+  </table></div>
+  <div class="equation">V ≈ 4πR²Δh &nbsp; · &nbsp; n = failed satellites / V &nbsp; · &nbsp; A = 400 m² &nbsp; · &nbsp; d = vτ</div>
+  <p class="hint">Upper band: 503,630 satellites in a 56 km shell around radius 7,345 km; a 90-year fragment lifetime gives <em>R</em><sub>0</sub> ≈ 150. Spread region: 800,000 satellites in a 500 km region around radius 7,221 km; a 100-year lifetime gives <em>R</em><sub>0</sub> ≈ 31. The PDF rounds the latter to about 30. Its 90–100-year lifetime is deliberately short relative to NASA’s “centuries” at 800 km and “1,000 years or more” above 1,000 km.</p>
+</section>
+
+<section class="card" aria-labelledby="sensitivity-title">
+  <h2 id="sensitivity-title" class="card-title">🧪 Push assumptions in the optimistic direction</h2>
+  <p>Starting from the PDF’s spread-region estimate, each row changes one input at a time. Even those individual optimistic cases remain above <em>R</em><sub>0</sub> = 1.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">Single optimistic change</th><th scope="col">Estimated R<sub>0</sub></th></tr></thead>
+    <tbody><% @optimistic_cases.each do |label, estimate| %><tr><th scope="row"><%= label %></th><td>≈ <%= number_with_precision(estimate, precision: 0) %></td></tr><% end %></tbody>
+  </table></div>
+  <p>If all five extreme assumptions are combined at once, the estimate falls to <strong><%= number_with_precision(@combined_optimistic_estimate, precision: 1) %></strong>. The PDF treats that as a corner case: every input must simultaneously sit at its optimistic edge, and effects such as imperfect avoidance, accumulated failures, untracked debris, and the existing unstable population are omitted. Adding just some of those effects can bring that combined case back to or above 1.</p>
+</section>
+
+<section class="card" aria-labelledby="findings-title">
+  <h2 id="findings-title" class="card-title">🔎 Three findings in the derivation</h2>
+  <ol>
+    <li><strong>The upper shells overlap an already unstable altitude range.</strong> Lewis and Kessler’s 2025 analysis of the March 2025 catalog found the intact-object population above its runaway threshold at nearly all altitudes from 520 to 1,000 km. Their population-stability threshold is not the same calculation as the simple <em>R</em><sub>0</sub> estimate here.</li>
+    <li><strong>The high-altitude shell is sensitive even under favorable assumptions.</strong> The estimate counts only the roughly 1% failed satellites as collision targets and assumes perfect avoidance of every working satellite.</li>
+    <li><strong>More complete scenarios raise the estimate.</strong> The PDF reports its simulator’s default results as about <em>R</em><sub>0</sub> = 2,200 at 950–1,000 km, 200 at 700–750 km, and 3 at 550–600 km. These are outputs of the author’s model, not independent measurements.</li>
+  </ol>
+  <p class="hint">The PDF also cites an independent 2026 critical-size analysis by Lewis, which finds the filed constellation exceeds its modeled critical size even with much smaller assumed satellite area.</p>
+</section>
+
+<section class="card" aria-labelledby="authorization-title">
+  <h2 id="authorization-title" class="card-title">📄 What the FCC authorized</h2>
+  <p>The FCC Space Bureau’s November 25, 2026 order granted in part and deferred in part, with conditions, authority for up to one million Starmind satellites across six shells from 500 to 1,002 km. The order sets deployment milestones through November 25, 2040. The PDF’s upper-band estimate uses SpaceX’s filed maximum of 503,630 satellites in shells 5–6; its broad-region estimate uses about 800,000 satellites above 600 km.</p>
+  <div class="notice info"><strong>These are separate cases, not counts to add.</strong> The PDF’s six per-group shell maxima sum to 1,198,120, while the FCC authorization caps the constellation at 1,000,000 total. The 503,630 upper-shell case is a per-band ceiling; the 800,000 broad-region case is the approximate number above 600 km if the total reaches one million and the two lower shells hold their 199,880 maximum.</div>
+  <p>For satellites above 600 km, SpaceX must file a final debris-mitigation plan before deployment. The FCC deferred the request to use disposal methods other than atmospheric re-entry. Authorization is not a finding that all satellites will launch or that the environmental risk is settled.</p>
+  <p class="hint"><a href="https://docs.fcc.gov/public/attachments/DA-26-1273A1.pdf">FCC Order DA 26-1273</a> · <a href="https://conference.sdo.esoc.esa.int/proceedings/sdc9/paper/305/SDC9-paper305.pdf">Lewis &amp; Kessler (2025)</a> · <a href="https://arxiv.org/abs/2607.29644">Lewis (2026)</a></p>
+</section>
+
+<section class="card sources" aria-labelledby="limits-title">
+  <h2 id="limits-title" class="card-title">⚠️ What this estimate does—and does not—show</h2>
+  <p>This is the PDF author’s back-of-the-envelope calculation, reproduced from its rounded assumptions. It is useful for seeing why high altitude, long fragment lifetimes, and large populations matter. It is not a validated probability forecast for a specific collision, a countdown to a cascade, or proof that all of LEO becomes unusable.</p>
+  <p>The simple model assumes a uniform target density in a shell or broad region, a fixed projected area and relative speed, catastrophic breakup yielding 100 lethal pieces, and fixed fragment lifetimes. It omits the detailed distribution of orbital planes and fragments. The linked simulator adds orbital shells, atmospheric drag, collision avoidance, disposal failures, and untracked debris; its assumptions and code should be reviewed before treating its outputs as forecasts.</p>
+  <ul>
+    <li><a href="https://drive.google.com/file/d/1H5H7UYUvWFmgTcLQhcKI7dFyGwNzO4oe/view">Joseph R. Farah · Can low Earth orbit hold Starmind? (PDF v2.1)</a> — derivation and sensitivity cases.</li>
+    <li><a href="https://github.com/jrfarah/orbital_physics_sim">Orbital Physics Simulator source code</a> — companion model referenced in the PDF.</li>
+    <li><a href="https://orbitaldebris.jsc.nasa.gov/faq/">NASA Orbital Debris Program Office FAQ</a> — debris definitions, tracking, collision context, and orbital lifetimes.</li>
+  </ul>
+</section>

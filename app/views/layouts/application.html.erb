@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <title>Orbiting Datacenters · Power &amp; Heat</title>
+    <title><%= current_page?(debris_path) ? "Orbital Debris & Cascades" : "Power & Heat" %> · Orbiting Datacenters</title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="description" content="Explore the physics of solar-powered datacenters in space. Calculate solar array area, eclipse storage, and radiators from one AI rack to a terawatt.">
+    <meta name="description" content="<%= current_page?(debris_path) ? "Explore a source-backed estimate of collision cascades for orbital data-center satellites." : "Explore the physics of solar-powered datacenters in space. Calculate solar array area, eclipse storage, and radiators from one AI rack to a terawatt." %>">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
     <%= favicon_link_tag "#{request.script_name}/favicon.svg", type: "image/svg+xml" %>
@@ -11,7 +11,11 @@
     <%= javascript_include_tag "explorer", defer: true %>
   </head>
   <body>
-    <a class="skip-link" href="#main">Skip to calculator</a>
+    <a class="skip-link" href="#main">Skip to main content</a>
+    <nav class="site-nav container" aria-label="Main navigation">
+      <%= link_to "Power & heat", root_path, class: (current_page?(root_path) ? "active" : nil) %>
+      <%= link_to "Orbital debris", debris_path, class: (current_page?(debris_path) ? "active" : nil) %>
+    </nav>
     <main id="main" class="container"><%= yield %></main>
     <footer class="container">Orbiting Datacenters v<%= ApplicationHelper::APP_VERSION %> · An educational physics model · Built in the style of Stellar Distances</footer>
   </body>

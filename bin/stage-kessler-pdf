@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cp -- /home/neo/starmind_kessler_estimate-4.pdf /tmp/orbiting-cascade.pdf
+printf 'Staged PDF at /tmp/orbiting-cascade.pdf\n'
