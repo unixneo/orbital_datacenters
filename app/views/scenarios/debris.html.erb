@@ -6,17 +6,17 @@
 </header>
 
 <section class="card introduction" aria-labelledby="answer-title">
-  <h2 id="answer-title">The estimate’s answer: reproduction number far above 1</h2>
-  <p>The PDF estimates <strong><%= number_with_precision(@cascade_scenarios[0][:reproduction_number], precision: 0) %></strong> new catastrophic collisions per collision in the 946–1,002 km band, and about <strong><%= number_with_precision(@cascade_scenarios[1][:reproduction_number], precision: 0) %></strong> when fragments are spread across the much wider 600–1,100 km region. In this simplified model, <em>R</em><sub>0</sub> = 1 is the break-even point. Both estimates stay above it even when only failed satellites are counted as targets and functioning satellites are assumed to avoid every tracked object.</p>
+  <h2 id="answer-title">Both scenarios exceed the modeled cascade threshold</h2>
+  <p>Counting only the first catastrophic hit per fragment gives about <strong><%= number_with_precision(@cascade_scenarios[0][:first_hit_reproduction_number], precision: 1) %></strong> new catastrophic collisions per initial collision in the 946–1,002 km band and about <strong><%= number_with_precision(@cascade_scenarios[1][:first_hit_reproduction_number], precision: 1) %></strong> in the wider 600–1,100 km region. The PDF’s linear calculation gives about <%= number_with_precision(@cascade_scenarios[0][:reproduction_number], precision: 0) %> and <%= number_with_precision(@cascade_scenarios[1][:reproduction_number], precision: 0) %>, respectively. Both calculations use the same scenario inputs and count only failed satellites as targets. The modeled threshold is <em>R</em><sub>0</sub> = 1.</p>
   <p class="hint">These are Fermi estimates from the cited PDF, not a prediction that a collision is imminent or a full orbital simulation. The author’s more detailed simulator reports higher shell-specific values under additional assumptions.</p>
 </section>
 
 <section class="card" aria-labelledby="model-title">
-  <h2 id="model-title" class="card-title">🧮 The PDF’s model: one collision’s descendants</h2>
-  <div class="equation">R<sub>0</sub> = F × n A d &nbsp; = &nbsp; lethal fragments per collision × expected hits per fragment</div>
-  <p>For one fragment, the expected number of targets hit is <em>nAd</em>: target density <em>n</em>, times target cross-section <em>A</em>, times distance traveled <em>d</em>. Each catastrophic hit then produces about <em>F</em> new fragments capable of catastrophically breaking another satellite. When <em>R</em><sub>0</sub> &gt; 1, each modeled generation can produce more collisions than the one before it.</p>
+  <h2 id="model-title" class="card-title">🧮 Collision exposure and first-hit probability</h2>
+  <div class="equation">PDF linear estimate: R<sub>0</sub> = F × nAd &nbsp; · &nbsp; First-hit estimate: R<sub>0</sub> = F × (1 − e<sup>−nAd</sup>)</div>
+  <p>Collision exposure <em>nAd</em> is target density <em>n</em> times projected target area <em>A</em> times relative distance <em>d</em>. It can exceed 1. If encounters follow a constant-rate Poisson process, the probability of at least one hit is <em>1 − e<sup>−nAd</sup></em>. The first-hit estimate counts each fragment as consumed at its first catastrophic impact and multiplies that probability by the 100 such fragments (<em>F</em>) assumed per initial breakup. It assumes a fixed target population and does not account for several fragments hitting the same target.</p>
   <div class="table-scroll"><table>
-    <caption>Recomputed directly from the rounded central inputs in the PDF. Values are approximate.</caption>
+    <caption>Both calculations use the PDF’s rounded central inputs. Values are approximate.</caption>
     <thead><tr><th scope="col">Quantity</th><th scope="col">Dense upper band</th><th scope="col">Spread-region case</th></tr></thead>
     <tbody>
       <tr><th scope="row">Satellites counted</th><td><%= number_with_delimiter(@cascade_scenarios[0][:satellites]) %></td><td><%= number_with_delimiter(@cascade_scenarios[1][:satellites]) %></td></tr>
@@ -26,8 +26,10 @@
       <tr><th scope="row">Mean target cross-section, A</th><td colspan="2">400 m² = 4 × 10⁻⁴ km²</td></tr>
       <tr><th scope="row">Fragment lifetime assumed</th><td><%= @cascade_scenarios[0][:fragment_lifetime_years] %> years</td><td><%= @cascade_scenarios[1][:fragment_lifetime_years] %> years</td></tr>
       <tr><th scope="row">Relative speed assumed</th><td colspan="2">10 km/s</td></tr>
-      <tr><th scope="row">Expected target hits per fragment, nAd</th><td><%= number_with_precision(@cascade_scenarios[0][:collisions_per_fragment], precision: 2) %></td><td><%= number_with_precision(@cascade_scenarios[1][:collisions_per_fragment], precision: 2) %></td></tr>
-      <tr class="result-row"><th scope="row">R<sub>0</sub> with 100 lethal fragments per collision</th><td><strong><%= number_with_precision(@cascade_scenarios[0][:reproduction_number], precision: 0) %></strong></td><td><strong><%= number_with_precision(@cascade_scenarios[1][:reproduction_number], precision: 0) %></strong></td></tr>
+      <tr><th scope="row">Cumulative collision exposure per fragment, nAd</th><td><%= number_with_precision(@cascade_scenarios[0][:collision_exposure], precision: 2) %></td><td><%= number_with_precision(@cascade_scenarios[1][:collision_exposure], precision: 2) %></td></tr>
+      <tr><th scope="row">PDF linear R<sub>0</sub></th><td><%= number_with_precision(@cascade_scenarios[0][:reproduction_number], precision: 0) %></td><td><%= number_with_precision(@cascade_scenarios[1][:reproduction_number], precision: 0) %></td></tr>
+      <tr><th scope="row">Probability of at least one hit per fragment</th><td><%= number_to_percentage(100 * @cascade_scenarios[0][:first_hit_probability], precision: 1) %></td><td><%= number_to_percentage(100 * @cascade_scenarios[1][:first_hit_probability], precision: 1) %></td></tr>
+      <tr class="result-row"><th scope="row">First-hit R<sub>0</sub></th><td><strong><%= number_with_precision(@cascade_scenarios[0][:first_hit_reproduction_number], precision: 1) %></strong></td><td><strong><%= number_with_precision(@cascade_scenarios[1][:first_hit_reproduction_number], precision: 1) %></strong></td></tr>
     </tbody>
   </table></div>
   <div class="equation">V ≈ 4πR²Δh &nbsp; · &nbsp; n = failed satellites / V &nbsp; · &nbsp; A = 400 m² &nbsp; · &nbsp; d = vτ</div>
@@ -38,9 +40,9 @@
 
 <section class="card" aria-labelledby="sensitivity-title">
   <h2 id="sensitivity-title" class="card-title">🧪 Push assumptions in the optimistic direction</h2>
-  <p>Starting from the PDF’s spread-region estimate, each row changes one input at a time. Even those individual optimistic cases remain above <em>R</em><sub>0</sub> = 1.</p>
+  <p>Starting from the PDF’s linear estimate for the wider region, each row changes one input at a time. The speed row keeps fragment yield fixed. In a real encounter, lower relative speed also means less impact energy for a given fragment mass, which can reduce the chance of catastrophic breakup.</p>
   <div class="table-scroll"><table>
-    <thead><tr><th scope="col">Single optimistic change</th><th scope="col">Estimated R<sub>0</sub></th></tr></thead>
+    <thead><tr><th scope="col">Single optimistic change</th><th scope="col">PDF linear R<sub>0</sub></th></tr></thead>
     <tbody><% @optimistic_cases.each do |label, estimate| %><tr><th scope="row"><%= label %></th><td>≈ <%= number_with_precision(estimate, precision: 0) %></td></tr><% end %></tbody>
   </table></div>
   <p>If all five extreme assumptions are combined at once, the estimate falls to <strong><%= number_with_precision(@combined_optimistic_estimate, precision: 1) %></strong>. The PDF treats that as a corner case: every input must simultaneously sit at its optimistic edge, and effects such as imperfect avoidance, accumulated failures, untracked debris, and the existing unstable population are omitted. Adding just some of those effects can bring that combined case back to or above 1.</p>

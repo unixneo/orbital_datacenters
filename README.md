@@ -1,4 +1,4 @@
-# 🛰️ Orbiting Datacenters · v0.1.6
+# 🛰️ Orbiting Datacenters · v0.1.7
 
 A Rails application for exploring the physics of solar-powered datacenters in space.
 

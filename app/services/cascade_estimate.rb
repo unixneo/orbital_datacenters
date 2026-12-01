@@ -34,15 +34,18 @@ class CascadeEstimate
       density_per_km3 = failed_satellites / volume_km3
       distance_km = RELATIVE_SPEED_KM_S * SECONDS_PER_YEAR * scenario[:fragment_lifetime_years]
       target_area_km2 = TARGET_AREA_M2 / 1_000_000
-      collisions_per_fragment = density_per_km3 * target_area_km2 * distance_km
+      collision_exposure = density_per_km3 * target_area_km2 * distance_km
+      first_hit_probability = 1 - Math.exp(-collision_exposure)
       scenario.merge(
         volume_km3: volume_km3,
         failed_satellites: failed_satellites,
         density_per_km3: density_per_km3,
         distance_km: distance_km,
         target_area_km2: target_area_km2,
-        collisions_per_fragment: collisions_per_fragment,
-        reproduction_number: LETHAL_FRAGMENTS_PER_COLLISION * collisions_per_fragment
+        collision_exposure: collision_exposure,
+        reproduction_number: LETHAL_FRAGMENTS_PER_COLLISION * collision_exposure,
+        first_hit_probability: first_hit_probability,
+        first_hit_reproduction_number: LETHAL_FRAGMENTS_PER_COLLISION * first_hit_probability
       )
     end
   end

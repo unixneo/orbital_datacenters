@@ -17,26 +17,26 @@ R₀ = F × n × A × d
 - `A`: average projected target cross-section.
 - `d = v × τ`: distance a fragment travels at relative speed `v` over its assumed lifetime `τ`.
 
-The expected target hits per fragment are `nAd`. Multiplying by `F` estimates the next generation of catastrophic collisions. In this simplified branching interpretation, `R₀ > 1` means each generation can produce more collisions than the preceding one.
+The PDF uses `nAd` as the cumulative collision exposure per fragment and scales it linearly by `F`. The app also shows a first-hit calculation. Under a constant-rate Poisson model the chance of at least one catastrophic hit is `1 − exp(−nAd)`. If a fragment is consumed on impact, it can directly cause at most one such hit, so the first-hit reproduction number is `F × (1 − exp(−nAd))`. This assumes a fixed target population and omits competition among fragments for the same target. In the simplified branching model, `R₀ > 1` means each generation can produce more collisions than the preceding one.
 
 The shell volume approximation is `V ≈ 4πR²Δh`, where `R` is the mean orbital radius and `Δh` the shell thickness. Target density is failed satellites divided by that volume. For the modeled 56–500 km thicknesses and roughly 7,200 km radii, using the exact difference between outer and inner sphere volumes barely changes the result. The app implements these calculations in `CascadeEstimate` using SI-to-kilometer area conversion and the PDF’s rounded seconds per year.
 
 ## Displayed scenarios
 
-| Case | Population | Failed fraction | Volume | Fragment lifetime | Estimated R₀ |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Dense upper band, 946–1,002 km | 503,630 | 1% | 37.96 billion km³ | 90 years | about 150 |
-| Fragments spread across 600–1,100 km | 800,000 | 1% | 327.62 billion km³ | 100 years | about 31 |
+| Case | Population | Failed fraction | Volume | Fragment lifetime | PDF linear R₀ | First-hit R₀ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense upper band, 946–1,002 km | 503,630 | 1% | 37.96 billion km³ | 90 years | about 150 | about 78 |
+| Fragments spread across 600–1,100 km | 800,000 | 1% | 327.62 billion km³ | 100 years | about 31 | about 26.5 |
 
 Both use `F = 100`, `A = 400 m²` (`4 × 10⁻⁴ km²`), and `v = 10 km/s`. The PDF’s upper-band lifetime is the approximately 90-year value from its alternative drag scaling; its broad-region case uses 100 years. These are deliberately conservative lifetime anchors compared with the longer decay times discussed in the PDF.
 
-The results are calculated from the listed rounded assumptions, not hard-coded. The upper-band arithmetic gives about 1.50 expected target hits per fragment and `R₀ ≈ 150.4`. The spread-region arithmetic gives about 0.308 hits per fragment and `R₀ ≈ 30.8`.
+The upper-band exposure is about 1.50, which gives a first-hit probability of about 78%. The wider region has an exposure of about 0.308 and a first-hit probability of about 26.5%.
 
 ## Sensitivity shown on the page
 
-The spread-region estimate is varied one input at a time:
+The table varies one input at a time using the PDF’s linear estimate for the wider region. The speed row holds fragment yield fixed. In a real encounter, lower relative speed also reduces impact energy for a given fragment mass and can lower the chance of catastrophic breakup.
 
-| Optimistic change | Approximate R₀ |
+| Optimistic change | Approximate PDF linear R₀ |
 | --- | ---: |
 | Reduce cross-section to 100 m² | 8 |
 | Reduce fragment lifetime to 24 years | 7 |
