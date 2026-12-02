@@ -17,6 +17,6 @@
       <%= link_to "Orbital debris", debris_path, class: (current_page?(debris_path) ? "active" : nil) %>
     </nav>
     <main id="main" class="container"><%= yield %></main>
-    <footer class="container">Orbiting Datacenters v<%= ApplicationHelper::APP_VERSION %> · An educational physics model · Built in the style of Stellar Distances</footer>
+    <footer class="container">Orbiting Datacenters v<%= ApplicationHelper::APP_VERSION %> · An educational physics model · Built in the style of <a href="https://www.unix.com/stellar/">Stellar Distances</a></footer>
   </body>
 </html>

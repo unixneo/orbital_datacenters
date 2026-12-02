@@ -21,7 +21,7 @@ class ScenariosController < ApplicationController
 
   def debris
     @cascade_scenarios = CascadeEstimate.scenarios
-    @optimistic_cases = CascadeEstimate.optimistic_cases
-    @combined_optimistic_estimate = CascadeEstimate.all_optimistic_extremes
+    @cascade_sensitivity = CascadeEstimate.sensitivity(@cascade_scenarios.last)
+    @cascade_thresholds = @cascade_scenarios.map { |scenario| CascadeEstimate.thresholds(scenario) }
   end
 end

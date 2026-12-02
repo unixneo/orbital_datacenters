@@ -1,69 +1,83 @@
 class CascadeEstimate
-  SECONDS_PER_YEAR = 31_500_000.0
-  TARGET_AREA_M2 = 400.0
-  LETHAL_FRAGMENTS_PER_COLLISION = 100.0
-  RELATIVE_SPEED_KM_S = 10.0
+  SECONDS_PER_YEAR = 365.25 * 86_400
+  METERS_PER_KM = 1_000
+  EARTH_RADIUS_KM = 6_371
 
-  SCENARIOS = [
-    {
-      key: :upper_band,
-      name: "Dense upper shell · 946–1,002 km",
-      satellites: 503_630,
-      failed_fraction: 0.01,
-      mean_radius_km: 7_345,
-      thickness_km: 56,
-      fragment_lifetime_years: 90,
-      note: "SpaceX’s filed maximum for shells 5–6; only 1% failed satellites count as targets."
-    },
-    {
-      key: :spread_region,
-      name: "Fragments spread across 600–1,100 km",
-      satellites: 800_000,
-      failed_fraction: 0.01,
-      mean_radius_km: 7_221,
-      thickness_km: 500,
-      fragment_lifetime_years: 100,
-      note: "Approximate population above 600 km required by the FCC deployment milestones."
-    }
+  # Farah v2.1, §§2, 4, 5 and 7. These are scenario inputs, not measurements.
+  AUTHORIZED_TOTAL = 1_000_000
+  FILED_GROUPS = [
+    {shells: "1–2", lower_km: 550, upper_km: 585, ceiling: 199_880}.freeze,
+    {shells: "3–4", lower_km: 686, upper_km: 744, ceiling: 494_610}.freeze,
+    {shells: "5–6", lower_km: 946, upper_km: 1_002, ceiling: 503_630}.freeze
   ].freeze
+  CENTRAL = {failed_fraction: 0.01, area_m2: 400, relative_speed_m_s: 10_000, fragment_yield: 100}.freeze
+  DRAG_PROXY = {anchor_years: 1.2, anchor_km: 550, evaluation_km: 975, factor_per_100_km: 2.75}.freeze
+  UPPER_LIFETIME_YEARS = DRAG_PROXY[:anchor_years] * DRAG_PROXY[:factor_per_100_km]**
+    ((DRAG_PROXY[:evaluation_km] - DRAG_PROXY[:anchor_km]) / 100.0)
+  OPTIMISTIC = {area_m2: 100, lifetime_years: 24, fragment_yield: 30, relative_speed_m_s: 7_500, failed_fraction: 0.005}.freeze
+  LONG_LIFETIME_YEARS = 300
 
   def self.scenarios
-    SCENARIOS.map do |scenario|
-      volume_km3 = 4 * Math::PI * scenario[:mean_radius_km]**2 * scenario[:thickness_km]
-      failed_satellites = scenario[:satellites] * scenario[:failed_fraction]
-      density_per_km3 = failed_satellites / volume_km3
-      distance_km = RELATIVE_SPEED_KM_S * SECONDS_PER_YEAR * scenario[:fragment_lifetime_years]
-      target_area_km2 = TARGET_AREA_M2 / 1_000_000
-      collision_exposure = density_per_km3 * target_area_km2 * distance_km
-      first_hit_probability = 1 - Math.exp(-collision_exposure)
-      scenario.merge(
-        volume_km3: volume_km3,
-        failed_satellites: failed_satellites,
-        density_per_km3: density_per_km3,
-        distance_km: distance_km,
-        target_area_km2: target_area_km2,
-        collision_exposure: collision_exposure,
-        reproduction_number: LETHAL_FRAGMENTS_PER_COLLISION * collision_exposure,
-        first_hit_probability: first_hit_probability,
-        first_hit_reproduction_number: LETHAL_FRAGMENTS_PER_COLLISION * first_hit_probability
-      )
-    end
-  end
-
-  def self.optimistic_cases
-    base = scenarios.last[:reproduction_number]
+    upper = FILED_GROUPS.last
     [
-      ["100 m² cross-section", 100.0 / TARGET_AREA_M2],
-      ["24-year fragment lifetime", 24.0 / 100],
-      ["30 lethal fragments per collision", 30.0 / LETHAL_FRAGMENTS_PER_COLLISION],
-      ["7.5 km/s relative speed", 7.5 / RELATIVE_SPEED_KM_S],
-      ["0.5% failed satellites", 0.5 / 1.0]
-    ].map { |label, factor| [label, base * factor] }
+      calculate(**CENTRAL, lower_km: upper[:lower_km], upper_km: upper[:upper_km],
+        satellites: upper[:ceiling], lifetime_years: UPPER_LIFETIME_YEARS),
+      calculate(**CENTRAL, lower_km: 600, upper_km: 1_100, satellites: 800_000, lifetime_years: 100)
+    ]
   end
 
-  def self.all_optimistic_extremes
-    optimistic_cases.reduce(scenarios.last[:reproduction_number]) do |estimate, (_label, individual_estimate)|
-      estimate * (individual_estimate / scenarios.last[:reproduction_number])
+  def self.calculate(lower_km:, upper_km:, satellites:, failed_fraction:, area_m2:, relative_speed_m_s:, lifetime_years:, fragment_yield:)
+    inner_m = (EARTH_RADIUS_KM + lower_km) * METERS_PER_KM
+    outer_m = (EARTH_RADIUS_KM + upper_km) * METERS_PER_KM
+    thickness_m = outer_m - inner_m
+    mean_radius_m = (inner_m + outer_m) / 2.0
+    # Factoring the difference of cubes avoids cancellation for thin shells.
+    volume_m3 = 4 * Math::PI / 3 * thickness_m * (outer_m**2 + outer_m * inner_m + inner_m**2)
+    thin_volume_m3 = 4 * Math::PI * mean_radius_m**2 * thickness_m
+    failed_satellites = satellites * failed_fraction
+    density_m3 = failed_satellites / volume_m3
+    lifetime_s = lifetime_years * SECONDS_PER_YEAR
+    relative_distance_m = relative_speed_m_s * lifetime_s
+    exposure = density_m3 * area_m2 * relative_distance_m
+    probability = first_hit_probability(exposure)
+
+    {
+      inputs: {lower_km: lower_km, upper_km: upper_km, satellites: satellites, failed_fraction: failed_fraction,
+        area_m2: area_m2, relative_speed_m_s: relative_speed_m_s, lifetime_years: lifetime_years, fragment_yield: fragment_yield},
+      mean_radius_m: mean_radius_m, thickness_m: thickness_m, volume_m3: volume_m3, thin_volume_m3: thin_volume_m3,
+      failed_satellites: failed_satellites, density_m3: density_m3, lifetime_s: lifetime_s, relative_distance_m: relative_distance_m,
+      exposure: exposure, probability: probability, linear: fragment_yield * exposure, first_hit: fragment_yield * probability
+    }
+  end
+
+  def self.first_hit_probability(exposure)
+    # Equivalent to 1 − exp(−λ), without subtracting near-equal numbers at small λ.
+    return 2 * Math.exp(-exposure / 2) * Math.sinh(exposure / 2) if exposure < 1
+
+    1 - Math.exp(-exposure)
+  end
+
+  def self.sensitivity(baseline)
+    inputs = baseline.fetch(:inputs)
+    rows = [[:central, baseline]]
+    OPTIMISTIC.each { |key, value| rows << [key, calculate(**inputs.merge(key => value))] }
+    rows << [:combined, calculate(**inputs.merge(OPTIMISTIC))]
+    rows << [:long_lifetime, calculate(**inputs.merge(lifetime_years: LONG_LIFETIME_YEARS))]
+    rows
+  end
+
+  def self.thresholds(result)
+    yield_count = result[:inputs][:fragment_yield]
+    exposures = {linear: 1.0 / yield_count}
+    # At yield = 1 the first-hit expectation only approaches unity asymptotically.
+    exposures[:first_hit] = -Math.log(1 - 1.0 / yield_count) if yield_count > 1
+    exposures.transform_values do |critical_exposure|
+      scale = critical_exposure / result[:exposure]
+      {
+        failed_satellites: result[:failed_satellites] * scale,
+        lifetime_years: result[:inputs][:lifetime_years] * scale,
+        area_m2: result[:inputs][:area_m2] * scale
+      }
     end
   end
 end
