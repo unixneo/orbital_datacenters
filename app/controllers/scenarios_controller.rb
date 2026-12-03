@@ -24,4 +24,13 @@ class ScenariosController < ApplicationController
     @cascade_sensitivity = CascadeEstimate.sensitivity(@cascade_scenarios.last)
     @cascade_thresholds = @cascade_scenarios.map { |scenario| CascadeEstimate.thresholds(scenario) }
   end
+
+  def fleet_design
+    @fleet_templates = FleetDesign::Scenarios::TEMPLATES
+    @fleet_template_key = params[:scenario].presence || @fleet_templates.keys.first
+    @fleet_template = @fleet_templates[@fleet_template_key]
+    return head :not_found unless @fleet_template
+
+    @fleet_results = FleetDesign::Scenarios.results(@fleet_template)
+  end
 end

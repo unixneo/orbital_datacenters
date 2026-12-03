@@ -1,10 +1,12 @@
-# 🛰️ Orbiting Datacenters · v0.1.9
+# 🛰️ Orbiting Datacenters · v0.2.0
 
 A Rails application for exploring the physics of solar-powered datacenters in space.
 
 Compare a 120 kW AI rack, 1 MW cluster, 1 GW facility, and 1 TW scenario. Adjust solar conversion, pointing, sunlight duty cycle, battery efficiency, radiator temperature, emitting faces, emissivity, and incoming radiation. Includes a temperature explorer, scaling tables, an ISS heat-capacity comparison, engineering mass budgets, replacement and availability modeling, lifecycle economics, launch-price break-even analysis, and linked primary references.
 
 The app also has a separate debris-cascade analysis based on Joseph R. Farah’s companion estimate. See [README_DEBRIS.md](README_DEBRIS.md) for the equations, scenario assumptions, results, and limitations.
+
+The **Fleet Design & Tradeoffs** page is a work in progress. See [README_FLEET.md](README_FLEET.md) for its worked comparisons, assumptions, and limits.
 
 ## Run locally
 

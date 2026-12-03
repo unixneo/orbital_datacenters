@@ -223,6 +223,7 @@
         <% end %></tbody>
       </table></div>
       <p class="hint">Zero eclipse storage means continuous sunlight was assumed. The engineering model below adds the selected contingency battery reserve, even in continuous sunlight.</p>
+      <p><%= link_to "Explore worked fleet design comparisons", fleet_design_path %>.</p>
     </section>
     <%= render "mission", mission: @mission, assumptions: @mission_calculator.inputs %>
   </section>
