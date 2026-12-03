@@ -155,6 +155,17 @@
         <div><dt>Net cooling per physical face area</dt><dd><%= metric(r[:net_radiative_flux_w_m2], 'W/m²') %></dd></div>
         <div><dt>Total radiator face area</dt><dd><%= area(r[:radiator_emitting_area_m2]) %></dd></div>
       </dl>
+      <% default_rack = OrbitalPowerCalculator.new.calculate %>
+      <% farah_area_m2 = 120_000 / (2 * OrbitalPowerCalculator::STEFAN_BOLTZMANN * 300**4) %>
+      <div class="table-scroll"><table>
+        <caption>Why the default rack needs more radiator sheet area than Farah’s whiteboard example</caption>
+        <thead><tr><th scope="col">Rack example</th><th scope="col">Heat to reject</th><th scope="col">Radiator assumptions</th><th scope="col">Physical sheet area</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="https://www.youtube.com/watch?v=S1umCJfbJ0w&amp;t=1692s">Farah’s ideal example, recalculated</a></th><td>120 kW</td><td>300 K (about 27°C), emissivity 1, two emitting faces</td><td><%= metric(farah_area_m2, 'm²', precision: 0) %></td></tr>
+          <tr><th scope="row">App’s default rack</th><td><%= power(default_rack[:heat_peak_w]) %></td><td>40°C, emissivity 0.9, one emitting face</td><td><%= area(default_rack[:radiator_sheet_area_m2]) %></td></tr>
+        </tbody>
+      </table></div>
+      <p class="hint">Both examples assume negligible incoming heat. The app’s default sheet is warmer, but it has only one emitting face and must reject the rack load plus system overhead.</p>
       <p>Stefan–Boltzmann temperatures use kelvin: 90°C and 30°C are 363.15 K and 303.15 K. Their ideal emitted-flux ratio is about 2.06, not 81. The GPU junction, coolant, and radiator temperatures are distinct; the thermal budget above checks their assumed relationship.</p>
       <p class="hint">F is the selected effective exposure fraction. The remaining area is assumed to see surfaces at the radiator's own temperature and exchange zero net heat with them. Extra absorbed heat is per full face area and is not scaled by F. A general surface-to-surface view-factor network is not modeled. Detailed pressure drop, pump curves, heat-pipe limits, fluid phase limits, and nonuniform radiator temperatures remain excluded.</p>
 
@@ -195,6 +206,7 @@
     <section class="card" aria-labelledby="scale-title">
       <h3 id="scale-title" class="card-title">📐 From one rack to a terawatt</h3>
       <p>This is the physics baseline at different IT loads, before the engineering margins and spare capacity below. Power, collector area, radiator area, and eclipse battery energy scale linearly here. A terawatt is a scenario, not a verified deployment forecast.</p>
+      <p class="hint">The 1 TW row assumes a continuous IT load. SpaceX separately describes an ambition to deploy up to 100 GW of compute capacity to orbit per year and identifies technical and commercial risks. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026039276/spaceexplorationtechnologi.htm">SpaceX S-1 filed with the SEC</a>.</p>
       <div class="table-scroll"><table>
         <caption>Square dimensions cover active solar panels only. Radiators, computers, batteries, supporting structures, and spacing are additional. Panels may be distributed across many spacecraft; the square is an area comparison.</caption>
         <thead><tr><th scope="col">IT scale</th><th scope="col">Solar-panel area</th><th scope="col">Radiator sheets</th><th scope="col">Eclipse battery</th></tr></thead>
@@ -248,6 +260,7 @@
   <ul>
     <li><a href="https://github.com/unixneo/orbital_datacenters/">Orbiting Datacenters · GitHub repository</a> — Ruby on Rails app source code and release history.</li>
     <li><a href="https://data.giss.nasa.gov/modelforce/solar.irradiance/">NASA GISS · Solar irradiance</a> — the 1,361 W/m² solar reference at Earth's orbital distance.</li>
+    <li>Kopp &amp; Lean (2011) measured 1,360.8 ± 0.5 W/m² at the 2008 solar minimum, supporting the app’s rounded solar input. <a href="https://espo.nasa.gov/node/30086">Study abstract hosted by NASA</a>.</li>
     <li><a href="https://physics.nist.gov/cgi-bin/cuu/Value?sigma">NIST CODATA · Stefan–Boltzmann constant</a> — σ = 5.670374419 × 10⁻⁸ W m⁻² K⁻⁴.</li>
     <li><a href="https://www.nasa.gov/smallsat-institute/sst-soa/thermal-control/">NASA · Spacecraft thermal control</a> — thermal environments, radiators, and heat transport.</li>
     <li><a href="https://www.nasa.gov/wp-content/uploads/2023/05/162182main-sts-116-press-kit.pdf#page=62">NASA · ISS ATCS design overview</a> — 35 kW per EATCS loop, 70 kW total design capacity.</li>
@@ -262,6 +275,6 @@
     <summary>Energy bookkeeping and limits</summary>
     <p>All continuous onboard electrical load is treated as heat; exported optical/radio power is neglected. Solar and delivery efficiencies, overhead, and battery performance are user assumptions. Battery charge and discharge efficiencies are both √η<sub>b</sub>. Nominal battery capacity is P<sub>load</sub> × eclipse hours / (√η<sub>b</sub> × usable depth).</p>
     <p>The radiator is sized for the larger of P<sub>load</sub> plus charge losses in sunlight and P<sub>load</sub> plus discharge losses in eclipse. Thermal transients and additional engineering margins are not calculated. This is a steady two-phase budget, not a coupled orbital/thermal simulation. An effective sink is a simplified radiative background, not a gas temperature. Avoid counting the same incoming heat in both the sink and the absorbed-flux input.</p>
-    <p>Hot electronics, high-efficiency cells, and two-sided radiators are exploratory settings, not guaranteed hardware capabilities. The engineering and lifecycle modules add explicit mass, reserve, degradation, availability, and price assumptions to this physics baseline. Results describe the selected scenario, not a flight-qualified design or a forecast. Source links checked 30 November 2026.</p>
+    <p>Hot electronics, high-efficiency cells, and two-sided radiators are exploratory settings, not guaranteed hardware capabilities. The engineering and lifecycle modules add explicit mass, reserve, degradation, availability, and price assumptions to this physics baseline. Results describe the selected scenario, not a flight-qualified design or a forecast.</p>
   </details>
 </section>

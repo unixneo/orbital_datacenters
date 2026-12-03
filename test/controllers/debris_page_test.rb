@@ -6,7 +6,7 @@ class DebrisPageTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "h1", /Orbital Debris & Cascades/
-    assert_select "footer", /v0\.1\.8/
+    assert_select "footer", /v#{Regexp.escape(ApplicationHelper::APP_VERSION)}\b/
     assert_select "section[aria-labelledby='model-title'] tbody tr", 18
     assert_select "section[aria-labelledby='sensitivity-title'] tbody tr", 8
     assert_select "section[aria-labelledby='threshold-title'] tbody tr", 4

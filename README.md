@@ -1,4 +1,4 @@
-# 🛰️ Orbiting Datacenters · v0.1.8
+# 🛰️ Orbiting Datacenters · v0.1.9
 
 A Rails application for exploring the physics of solar-powered datacenters in space.
 
@@ -42,6 +42,8 @@ For `q ≤ 0`, no finite radiator size can cool the load under those assumptions
 Default: 120 kW IT, overhead 1.15, solar efficiency 30%, delivery 85%, normal incidence, 100% sunlight, 40°C radiator, emissivity 0.9, 3 K effective sink, no added absorbed heat, one radiating face. This favorable reference gives approximately **397.6 m² collector area** and **281.2 m² radiator sheet area**. All engineering defaults are assumptions, not measured performance of an orbital datacenter. The eclipsed LEO example uses an illustrative 62% sunlight duty cycle and 95-minute period; it is not an orbit propagation result.
 
 A 3 K effective radiative sink does not mean the vacuum itself has a cooling temperature. Add incoming solar/albedo/planetary heat or use a warmer effective sink to explore environmental penalties. Do not count the same incoming radiation in both terms. All main spacecraft electrical load is assumed to become heat. Array conversion and delivery losses are treated separately from the onboard compute radiator; detailed array and converter thermal design is excluded.
+
+Farah’s whiteboard example uses a 120 kW heat load and an ideal two-sided radiator near 300 K. Recalculating gives about 131 m² of physical sheet area. The app’s default rack rejects 138 kW with one emitting face, an emissivity of 0.9, and a surface temperature of 40°C. [Farah’s rack radiator example](https://www.youtube.com/watch?v=S1umCJfbJ0w&t=1692s)
 
 Radiator temperatures are surface temperatures, not GPU junction temperatures. The thermal budget below checks passive transport against assumed hardware ceilings and can include an optional heat pump. The physics baseline excludes thermal transients, battery aging and power limits, detailed radiator conduction/flow limits, a general surface-to-surface view-factor network, communications power beyond chosen overhead, and orbital mechanics. The mission module adds explicit engineering margins, reserve storage, mass, replacement, reliability, and cost assumptions as described below. Area is not deployment footprint or launch mass.
 
@@ -103,6 +105,8 @@ Three sensitivity cases halve, retain, or double array mass, radiator mass, deli
 The originating reference is [Joseph Farah’s video on orbital datacenters](https://www.youtube.com/watch?v=S1umCJfbJ0w). The header credits [Dr. Joseph Farah](https://josephfarah.co/), who studied supernovae at LCO and UCSB. His own website and [Berkeley profile](https://astro.berkeley.edu/people/joseph-r-farah) identify him as having completed his PhD. This credits the inspiration; the additional mission and cost assumptions are this app’s own. No endorsement, IPO valuation, or launch forecast is asserted. References checked 30 November 2026:
 
 - [NASA GISS solar irradiance](https://data.giss.nasa.gov/modelforce/solar.irradiance/): approximately 1,361 W/m².
+- Kopp & Lean (2011) measured 1,360.8 ± 0.5 W/m² at the 2008 solar minimum, supporting the rounded input. [Study abstract hosted by NASA](https://espo.nasa.gov/node/30086)
+- SpaceX describes an ambition to deploy up to 100 GW of orbital compute capacity annually and discloses technical and commercial risks. The app’s 1 TW preset represents a continuous IT load. [SpaceX S-1 filed with the SEC](https://www.sec.gov/Archives/edgar/data/1181412/000162828026039276/spaceexplorationtechnologi.htm)
 - [NIST CODATA Stefan–Boltzmann constant](https://physics.nist.gov/cgi-bin/cuu/Value?sigma).
 - [NASA spacecraft thermal control](https://www.nasa.gov/smallsat-institute/sst-soa/thermal-control/).
 - [NASA STS-116 press kit, ATCS overview](https://www.nasa.gov/wp-content/uploads/2023/05/162182main-sts-116-press-kit.pdf#page=62): 35 kW per EATCS loop, 70 kW total design rejection. This is a heat-capacity comparison, not a direct radiator-area comparison.
