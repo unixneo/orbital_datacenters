@@ -18,6 +18,10 @@
       <%= link_to fleet_design_path, class: (current_page?(fleet_design_path) ? "active" : nil), aria: { label: "Fleet Design, work in progress", current: current_page?(fleet_design_path) ? "page" : nil } do %>
         Fleet Design <span class="nav-wip" aria-hidden="true">WIP</span>
       <% end %>
+      <%= link_to energy_scale_path, class: (current_page?(energy_scale_path) ? "active" : nil),
+        aria: { label: "Energy Scale, work in progress", current: current_page?(energy_scale_path) ? "page" : nil } do %>
+        Energy Scale <span class="nav-wip" aria-hidden="true">WIP</span>
+      <% end %>
     </nav>
     <main id="main" class="container"><%= yield %></main>
     <footer class="container">Orbiting Datacenters v<%= ApplicationHelper::APP_VERSION %> · An educational physics model · Built in the style of <a href="https://www.unix.com/stellar/">Stellar Distances</a></footer>

@@ -1,4 +1,8 @@
 class ScenariosController < ApplicationController
+  def energy_scale
+    render :energy_scale
+  end
+
   def index
     definitions = OrbitalPowerCalculator::INPUTS.merge(MissionCalculator::INPUTS)
     @form_values = definitions.to_h do |name, settings|

@@ -1,0 +1,104 @@
+<% content_for :page_title, "Energy Scale & Kardashev Levels" %>
+<% content_for :page_description, "Compare orbital computing, humanity’s energy use, and the Kardashev scale." %>
+<% scale = EnergyScale %>
+<% world_power = scale::WORLD_AVERAGE_POWER_W; target_power = scale::SOLAR_TARGET_POWER_W %>
+<% world_rating = number_with_precision(scale.kardashev_rating(world_power), precision: 2) %>
+<% target_rating = number_with_precision(scale.kardashev_rating(target_power), precision: 2) %>
+
+<header class="page-header">
+  <h1>Energy Scale</h1>
+  <p class="subtitle">From a terawatt of orbital computing to the Kardashev scale.</p>
+</header>
+
+<div class="notice info">
+  <strong>Work in progress.</strong> The power comparisons are order-of-magnitude estimates. The collector example estimates area under stated assumptions. Engineering feasibility, deployment time, and cost require separate analysis.
+</div>
+
+<section class="card introduction" aria-labelledby="energy-compare-title">
+  <h2 id="energy-compare-title" class="card-title">How far apart are these power levels?</h2>
+  <p>In a June 2026 interview, Elon Musk described orbital solar power as a step toward capturing a fraction of the Sun’s output. He used one millionth of the Sun’s output as an example. That corresponds to <strong>K ≈ <%= target_rating %></strong>, between Type I and Type II. Humanity’s current primary energy use puts it at about <strong>K ≈ <%= world_rating %></strong>. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026041761/fwp_cfointerview.htm">SpaceX interview filed with the SEC</a>.</p>
+
+  <% benchmarks = [
+    ["Orbital data center", scale::ORBITAL_IT_POWER_W, "Hypothetical continuous IT load"],
+    ["Humanity", world_power, "Average primary energy use in #{scale::WORLD_ENERGY_YEAR}"],
+    ["Kardashev Type I", scale.type_power_w(1), "Conventional planetary-scale benchmark"],
+    ["One millionth of the Sun", target_power, "Fraction of the Sun’s total radiant power"]
+  ] %>
+  <figure class="energy-scale-chart">
+    <figcaption class="hint">Logarithmic scale in terawatts. Each tick is 1,000 times the previous one. The figures share a unit but measure different kinds of power.</figcaption>
+    <ul class="energy-scale-bars">
+      <% benchmarks.each do |name, watts, note| %>
+        <li>
+          <div class="energy-scale-label"><strong><%= name %></strong><span><%= power(watts) %></span></div>
+          <p class="hint"><%= note %></p>
+          <meter min="0" max="9" value="<%= Math.log10(watts / 1e12) %>" aria-hidden="true"></meter>
+        </li>
+      <% end %>
+    </ul>
+    <div class="energy-scale-ticks" aria-hidden="true"><span>1 TW</span><span>1,000 TW</span><span>1 million TW</span><span>1 billion TW</span></div>
+  </figure>
+  <p class="hint">Primary energy includes fuel and other energy sources before conversion into electricity or other delivered energy. The 1 TW scenario measures the electricity consumed by computing equipment.</p>
+</section>
+
+<section class="card" aria-labelledby="kardashev-title">
+  <h2 id="kardashev-title" class="card-title">The Kardashev levels</h2>
+  <p>The scale compares civilizations by the power they can harness. The commonly used logarithmic version increases by a factor of <strong>10 billion</strong> for each whole level.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">Level</th><th scope="col">Power benchmark</th><th scope="col">What it describes</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Below Type I</th><td>Humanity is at K ≈ <%= world_rating %></td><td>Sometimes informally called Type 0.</td></tr>
+      <tr><th scope="row">Type I</th><td>10<sup>16</sup> W</td><td>Planetary scale</td></tr>
+      <tr><th scope="row">Type II</th><td>10<sup>26</sup> W</td><td>Stellar scale</td></tr>
+      <tr><th scope="row">Type III</th><td>10<sup>36</sup> W</td><td>Galactic scale</td></tr>
+    </tbody>
+  </table></div>
+  <p>To place a power value on this scale, use <strong>K = (log<sub>10</sub>(P) − 6) / 10</strong>, with P in watts. The rating of <%= world_rating %> is logarithmic. The Type I benchmark is about <%= number_with_delimiter((scale.type_power_w(1) / world_power).round(-1)) %> times humanity’s current average power use.</p>
+  <p class="hint">Kardashev’s 1964 paper originally placed Type I near the power use of Earth at the time. The table follows the later scale that allows fractional ratings. The rating describes power and says little about other aspects of a civilization. <a href="https://adsabs.harvard.edu/pdf/1964SvA.....8..217K">Original paper</a> · <a href="https://doi.org/10.3847/1538-3881/ab792b">The Extended Kardashev Scale</a>.</p>
+</section>
+
+<section class="card" aria-labelledby="collector-title">
+  <h2 id="collector-title" class="card-title">What would it take to collect one millionth of the Sun’s output?</h2>
+  <p>Suppose the goal is to deliver <strong><%= power(target_power) %> of electricity</strong>, equal to one millionth of the Sun’s total radiant power. At Earth’s average distance from the Sun, a collector facing it receives about <%= number_with_delimiter(OrbitalPowerCalculator::SOLAR_IRRADIANCE_W_M2.to_i) %> W/m² before conversion.</p>
+  <div class="equation">Active collector area = target electrical power ÷ (solar irradiance × conversion efficiency)</div>
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">Conversion efficiency</th><th scope="col">Active collector area</th><th scope="col">Earth surface areas</th></tr></thead>
+    <tbody>
+      <% [[1.0, "Ideal limit"], [scale::COLLECTOR_EFFICIENCY, "Illustrative solar cells"]].each do |efficiency, label| %>
+        <% collector_area = scale.collector_area_m2(efficiency) %>
+        <tr><th scope="row"><%= number_to_percentage(efficiency * 100, precision: 0) %> · <%= label %></th><td><%= area(collector_area) %></td><td>≈ <%= number_with_delimiter((collector_area / scale::EARTH_SURFACE_AREA_M2).round(-1)) %></td></tr>
+      <% end %>
+    </tbody>
+  </table></div>
+  <p>The area assumes continuous, unobstructed sunlight and no losses after conversion. Earth’s surface is a size comparison. Collectors closer to the Sun would need less active area and face stronger heating. Manufacturing, deployment, heat rejection, and power delivery would all need separate designs.</p>
+  <p><%= link_to "Explore solar collection and cooling at 1 TW", root_path(it_power_kw: scale::ORBITAL_IT_POWER_W / 1000) %>.</p>
+</section>
+
+<section class="card introduction" aria-labelledby="musk-claims-title">
+  <h2 id="musk-claims-title" class="card-title">What the numbers say about Musk’s claims</h2>
+  <p><strong>Musk has a case for solar power in favorable orbits. His claim that cooling is much easier in space is unsupported by the vacuum argument he gives.</strong> Orbital compute is physically possible, but the hardware still has to reject its waste heat. Capturing a millionth of the Sun’s output is about <%= metric(target_power / scale::ORBITAL_IT_POWER_W, "times", precision: 0) %> the app’s 1 TW compute load. SpaceX’s disclosed deployment plans give no engineering basis for treating that goal as achievable on any stated schedule.</p>
+
+  <h3>Solar power in orbit</h3>
+  <p><strong>What SpaceX said.</strong> Its May 2026 IPO filing argues that near-continuous solar power in favorable orbits could help avoid some constraints on adding power and connecting data centers to the grid on Earth. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026039276/spaceexplorationtechnologi.htm">SpaceX S-1</a>.</p>
+  <p><strong>Supported for favorable orbits.</strong> Longer periods of sunlight can increase energy collected per square meter over a day and reduce eclipse storage. A particular orbit still needs an illumination and pointing budget. The solar advantage alone gives no answer on total system cost.</p>
+
+  <h3>Cooling in space</h3>
+  <p><strong>What Musk said.</strong> In a June 8, 2026 SpaceX interview, Musk said “cooling is actually much easier in space than it is on Earth,” citing the ability to radiate into vacuum. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026041761/fwp_cfointerview.htm">Interview transcript filed with the SEC</a>.</p>
+  <% thermal_example = OrbitalPowerCalculator.new(it_power_kw: scale::ORBITAL_IT_POWER_W / 1000).calculate %>
+  <p><strong>The cooling claim is unsupported as a general statement.</strong> With the app’s default cooling assumptions, a 1 TW IT load rejects <%= power(thermal_example[:heat_peak_w]) %> of heat and requires about <%= area(thermal_example[:radiator_sheet_area_m2]) %> of physical radiator sheets. That example assumes a 40°C surface, one emitting face, and negligible incoming heat. Warmer radiators or two exposed faces can reduce the area. To show that cooling is easier, SpaceX would need a like-for-like comparison of the power, equipment, and operating requirements to cool the same workload on Earth and in orbit. <%= link_to "Power & Heat calculation", root_path(anchor: "radiation-title") %>.</p>
+
+  <h3>Orbital deployment and the Sun’s output</h3>
+  <p><strong>What SpaceX and Musk said.</strong> SpaceX’s May 2026 IPO filing describes an ambition to deploy up to 100 GW of compute capacity to orbit annually. In the June interview, Musk used one millionth of the Sun’s output as an example of a long-term energy goal. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026039276/spaceexplorationtechnologi.htm">SpaceX S-1</a> · <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026041761/fwp_cfointerview.htm">June interview transcript</a>.</p>
+  <p><strong>The deployment ambition does not substantiate the solar goal.</strong> The 100 GW per year figure measures capacity added over time. The app’s 1 TW example is a continuous IT load. At Earth’s orbital distance, even ideal collectors would need about <%= number_with_delimiter((scale.collector_area_m2(1) / scale::EARTH_SURFACE_AREA_M2).round(-1)) %> Earth surface areas to deliver the millionth-of-the-Sun target. A working orbital data center would demonstrate local power and cooling at its own scale. It would leave the manufacturing, deployment, and power delivery for the much larger goal unresolved.</p>
+
+  <h3>Valuation</h3>
+  <p><strong>What Musk said.</strong> In a November 26, 2026 post, Musk said SpaceX could be worth about a million times the current global economy if it both made life multiplanetary and harnessed a millionth of the Sun’s energy. <a href="https://www.observatory-k.com/x/2125867208358105441">Archived post</a>.</p>
+  <p><strong>The valuation is speculative.</strong> The Kardashev scale measures power. A valuation would need evidence about what that power would cost to deliver and who would pay for it.</p>
+</section>
+
+<section class="card sources" aria-labelledby="energy-sources-title">
+  <h2 id="energy-sources-title" class="card-title">Sources and conversions</h2>
+  <ul>
+    <li>The IEA reports <%= scale::WORLD_PRIMARY_ENERGY_EJ %> exajoules of primary energy for <%= scale::WORLD_ENERGY_YEAR %>. Dividing by the seconds in that year gives the average power used here. <a href="https://www.iea.org/commentaries/why-useful-energy-is-key-to-understanding-global-energy-trends">IEA global energy analysis</a>.</li>
+    <li>Nominal solar luminosity and solar irradiance at Earth’s orbital distance. <a href="https://www.iau.org/common/Uploaded%20files/IAUGA2015-Resolution-B3-recommended-nominal-conversion.pdf#page=2">IAU Resolution B3</a>.</li>
+  </ul>
+</section>

@@ -1,4 +1,4 @@
-# 🛰️ Orbiting Datacenters · v0.2.0
+# 🛰️ Orbiting Datacenters · v0.2.1
 
 A Rails application for exploring the physics of solar-powered datacenters in space.
 
@@ -7,6 +7,8 @@ Compare a 120 kW AI rack, 1 MW cluster, 1 GW facility, and 1 TW scenario. Adjust
 The app also has a separate debris-cascade analysis based on Joseph R. Farah’s companion estimate. See [README_DEBRIS.md](README_DEBRIS.md) for the equations, scenario assumptions, results, and limitations.
 
 The **Fleet Design & Tradeoffs** page is a work in progress. See [README_FLEET.md](README_FLEET.md) for its worked comparisons, assumptions, and limits.
+
+The **Energy Scale** page (`/energy-scale`) is a work in progress. It explains the Kardashev levels and compares the app’s 1 TW scenario with global primary energy use and a fraction of the Sun’s output. The worked collector example puts Musk’s claims about orbital solar, cooling, and the long-term energy goal in context.
 
 ## Run locally
 

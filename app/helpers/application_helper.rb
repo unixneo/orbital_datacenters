@@ -1,5 +1,5 @@
 module ApplicationHelper
-  APP_VERSION = "0.2.0"
+  APP_VERSION = "0.2.1"
 
   def metric(value, unit, precision: 1)
     return "No finite size" if value.nil?
