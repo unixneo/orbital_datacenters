@@ -1,6 +1,7 @@
 <% content_for :page_title, "Energy Scale & Kardashev Levels" %>
 <% content_for :page_description, "Compare orbital computing, humanity’s energy use, and the Kardashev scale." %>
 <% scale = EnergyScale %>
+<% terawatt_inputs = {it_power_kw: (scale::ORBITAL_IT_POWER_W / 1000).to_i} %>
 <% world_power = scale::WORLD_AVERAGE_POWER_W; target_power = scale::SOLAR_TARGET_POWER_W %>
 <% world_rating = number_with_precision(scale.kardashev_rating(world_power), precision: 2) %>
 <% target_rating = number_with_precision(scale.kardashev_rating(target_power), precision: 2) %>
@@ -14,30 +15,55 @@
   <strong>Work in progress.</strong> The power comparisons are order-of-magnitude estimates. The collector example estimates area under stated assumptions. Engineering feasibility, deployment time, and cost require separate analysis.
 </div>
 
+<% if @errors.present? %>
+  <div class="notice error" role="alert">
+    <strong>Check the calculator assumptions for your comparison.</strong>
+    <ul><% @errors.each_value do |error| %><li><%= error %></li><% end %></ul>
+    <%= link_to "Open Power & Heat", root_path %>
+  </div>
+<% end %>
+
 <section class="card introduction" aria-labelledby="energy-compare-title">
   <h2 id="energy-compare-title" class="card-title">How far apart are these power levels?</h2>
   <p>In a June 2026 interview, Elon Musk described orbital solar power as a step toward capturing a fraction of the Sun’s output. He used one millionth of the Sun’s output as an example. That corresponds to <strong>K ≈ <%= target_rating %></strong>, between Type I and Type II. Humanity’s current primary energy use puts it at about <strong>K ≈ <%= world_rating %></strong>. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026041761/fwp_cfointerview.htm">SpaceX interview filed with the SEC</a>.</p>
 
+  <% selected_it_w = @all_inputs[:it_power_kw] * 1000 if @all_inputs %>
+  <% terawatt_note = selected_it_w == scale::ORBITAL_IT_POWER_W ? "Continuous IT load. This matches your scenario." : "Hypothetical continuous IT load" %>
   <% benchmarks = [
-    ["Orbital data center", scale::ORBITAL_IT_POWER_W, "Hypothetical continuous IT load"],
+    ["Orbital benchmark", scale::ORBITAL_IT_POWER_W, terawatt_note],
     ["Humanity", world_power, "Average primary energy use in #{scale::WORLD_ENERGY_YEAR}"],
     ["Kardashev Type I", scale.type_power_w(1), "Conventional planetary-scale benchmark"],
     ["One millionth of the Sun", target_power, "Fraction of the Sun’s total radiant power"]
-  ] %>
+  ]
+    if selected_it_w && selected_it_w != scale::ORBITAL_IT_POWER_W
+      benchmarks.unshift(["Your selected IT load", selected_it_w, "Continuous compute electricity use"])
+    end
+    smallest_exponent, largest_exponent = benchmarks.map { |_, watts, _| Math.log10(watts) }.minmax
+    chart_min = ((smallest_exponent - 1) / 3).floor * 3
+    chart_max = (largest_exponent / 3).ceil * 3
+  %>
   <figure class="energy-scale-chart">
-    <figcaption class="hint">Logarithmic scale in terawatts. Each tick is 1,000 times the previous one. The figures share a unit but measure different kinds of power.</figcaption>
+    <figcaption class="hint">Logarithmic scale in watts. Each tick is 1,000 times the previous one. The figures share a unit but measure different kinds of power.</figcaption>
     <ul class="energy-scale-bars">
       <% benchmarks.each do |name, watts, note| %>
         <li>
-          <div class="energy-scale-label"><strong><%= name %></strong><span><%= power(watts) %></span></div>
+          <div class="energy-scale-label">
+            <strong><%= name %></strong>
+            <span><%= power(watts) %></span>
+          </div>
           <p class="hint"><%= note %></p>
-          <meter min="0" max="9" value="<%= Math.log10(watts / 1e12) %>" aria-hidden="true"></meter>
+          <meter min="<%= chart_min %>" max="<%= chart_max %>" value="<%= Math.log10(watts) %>" aria-hidden="true"></meter>
         </li>
       <% end %>
     </ul>
-    <div class="energy-scale-ticks" aria-hidden="true"><span>1 TW</span><span>1,000 TW</span><span>1 million TW</span><span>1 billion TW</span></div>
+    <div class="energy-scale-ticks" aria-hidden="true">
+      <% (chart_min..chart_max).step(3) do |exponent| %><span>10<sup><%= exponent %></sup></span><% end %>
+    </div>
   </figure>
-  <p class="hint">Primary energy includes fuel and other energy sources before conversion into electricity or other delivered energy. The 1 TW scenario measures the electricity consumed by computing equipment.</p>
+  <p class="hint">Primary energy includes fuel and other energy sources before conversion into electricity or other delivered energy. IT load measures the electricity consumed by computing equipment.</p>
+  <% if @all_inputs %>
+    <p><%= link_to "Back to your Power & Heat scenario", root_path(@all_inputs.merge(anchor: "results")) %>.</p>
+  <% end %>
 </section>
 
 <section class="card" aria-labelledby="kardashev-title">
@@ -70,7 +96,7 @@
     </tbody>
   </table></div>
   <p>The area assumes continuous, unobstructed sunlight and no losses after conversion. Earth’s surface is a size comparison. Collectors closer to the Sun would need less active area and face stronger heating. Manufacturing, deployment, heat rejection, and power delivery would all need separate designs.</p>
-  <p><%= link_to "Explore solar collection and cooling at 1 TW", root_path(it_power_kw: scale::ORBITAL_IT_POWER_W / 1000) %>.</p>
+  <p><%= link_to "Explore solar collection and cooling at 1 TW", root_path(terawatt_inputs) %>.</p>
 </section>
 
 <section class="card introduction" aria-labelledby="musk-claims-title">
@@ -83,8 +109,8 @@
 
   <h3>Cooling in space</h3>
   <p><strong>What Musk said.</strong> In a June 8, 2026 SpaceX interview, Musk said “cooling is actually much easier in space than it is on Earth,” citing the ability to radiate into vacuum. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026041761/fwp_cfointerview.htm">Interview transcript filed with the SEC</a>.</p>
-  <% thermal_example = OrbitalPowerCalculator.new(it_power_kw: scale::ORBITAL_IT_POWER_W / 1000).calculate %>
-  <p><strong>The cooling claim is unsupported as a general statement.</strong> With the app’s default cooling assumptions, a 1 TW IT load rejects <%= power(thermal_example[:heat_peak_w]) %> of heat and requires about <%= area(thermal_example[:radiator_sheet_area_m2]) %> of physical radiator sheets. That example assumes a 40°C surface, one emitting face, and negligible incoming heat. Warmer radiators or two exposed faces can reduce the area. To show that cooling is easier, SpaceX would need a like-for-like comparison of the power, equipment, and operating requirements to cool the same workload on Earth and in orbit. <%= link_to "Power & Heat calculation", root_path(anchor: "radiation-title") %>.</p>
+  <% thermal_example = OrbitalPowerCalculator.new(terawatt_inputs).calculate %>
+  <p><strong>The cooling claim is unsupported as a general statement.</strong> With the app’s default cooling assumptions, a 1 TW IT load rejects <%= power(thermal_example[:heat_peak_w]) %> of heat and requires about <%= area(thermal_example[:radiator_sheet_area_m2]) %> of physical radiator sheets. That example assumes a 40°C surface, one emitting face, and negligible incoming heat. Warmer radiators or two exposed faces can reduce the area. To show that cooling is easier, SpaceX would need a like-for-like comparison of the power, equipment, and operating requirements to cool the same workload on Earth and in orbit. <%= link_to "Power & Heat calculation", root_path(terawatt_inputs.merge(anchor: "radiation-title")) %>.</p>
 
   <h3>Orbital deployment and the Sun’s output</h3>
   <p><strong>What SpaceX and Musk said.</strong> SpaceX’s May 2026 IPO filing describes an ambition to deploy up to 100 GW of compute capacity to orbit annually. In the June interview, Musk used one millionth of the Sun’s output as an example of a long-term energy goal. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026039276/spaceexplorationtechnologi.htm">SpaceX S-1</a> · <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026041761/fwp_cfointerview.htm">June interview transcript</a>.</p>

@@ -1,5 +1,5 @@
 module ApplicationHelper
-  APP_VERSION = "0.2.1"
+  APP_VERSION = "0.2.2"
 
   def metric(value, unit, precision: 1)
     return "No finite size" if value.nil?
@@ -43,13 +43,13 @@ module ApplicationHelper
   end
 
   def model_field(name, hint: nil)
-    definition = OrbitalPowerCalculator::INPUTS.merge(MissionCalculator::INPUTS).fetch(name)
-    hint ||= definition[4]
+    _default, minimum, maximum, label, default_hint = OrbitalPowerCalculator::INPUTS.merge(MissionCalculator::INPUTS).fetch(name)
+    hint ||= default_hint
     value = @form_values[name]
     value = "" unless value.is_a?(String) || value.is_a?(Numeric)
     content_tag(:div, class: "form-group") do
-      label_tag(name, definition.last) +
-        number_field_tag(name, value, min: definition[1], max: definition[2], step: :any, required: true,
+      label_tag(name, label) +
+        number_field_tag(name, value, min: minimum, max: maximum, step: :any, required: true,
           aria: { invalid: @errors.key?(name), describedby: hint ? "#{name}_hint" : nil }) +
         (hint ? content_tag(:p, hint, id: "#{name}_hint", class: "hint") : "".html_safe)
     end
@@ -71,10 +71,18 @@ module ApplicationHelper
     metric(value * 100, "%", precision: 1)
   end
 
-  def flux_curve_points
-    (0..120).step(2).map do |temperature|
-      flux = @calculator.net_radiative_flux(temperature)
-      [50 + temperature * 4.75, 220 - [flux, 0].max / @chart_max * 180].map { |n| n.round(2) }.join(",")
-    end.join(" ")
+  def temperature_previews(results, chart_max)
+    results.to_h do |temperature, result|
+      flux = result.fetch(:net_radiative_flux_w_m2)
+      thermal = result.fetch(:thermal)
+      point = [50 + temperature * 4.75, 220 - [flux, 0].max / chart_max * 180]
+      [temperature, {
+        flux: flux,
+        sheet_area: result.fetch(:radiator_sheet_area_m2),
+        compressor_kw: thermal.fetch(:heat_pump_active) ? result.fetch(:heat_pump_power_w) / 1000 : nil,
+        passive_compatible: thermal.fetch(:passive_compatible),
+        point: point.map { |coordinate| coordinate.round(2) }
+      }]
+    end
   end
 end

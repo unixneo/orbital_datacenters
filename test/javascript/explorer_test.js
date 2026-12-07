@@ -4,10 +4,16 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../app/assets/javascripts/explorer.js'), 'utf8');
 
+const previews = {
+  40: { flux: 490.8, sheet_area: 281.2, compressor_kw: null, passive_compatible: true, point: [240, 131.94] },
+  63: { flux: 652.3, sheet_area: 132.9, compressor_kw: 35.3, passive_compatible: false, point: [349.25, 102.96] },
+  80: { flux: 793.5, sheet_area: 173.9, compressor_kw: null, passive_compatible: false, point: [430, 77.64] }
+};
+
 function fixture(overrides = {}) {
   let submitted = false;
   const elements = {
-    'temperature-explorer': {dataset: {emissivity:'0.9', sink:'3', absorbed:'0', sides:'1', chartMax:'1300', viewPercent:'100', baseLoad:'138000', sunlight:'1', batteryEfficiency:'0.9', junctionLimit:'90', inletLimit:'45', junctionDelta:'25', coolantRise:'10', approach:'5', pumpEnabled:'0', carnotPercent:'35', ...overrides}},
+    'temperature-explorer': {dataset: {previews: JSON.stringify({...previews, ...overrides})}},
     'explorer-temperature': {value:'40', listeners:{}, addEventListener(event, fn) { this.listeners[event] = fn; }},
     'curve-marker': {attributes:{}, setAttribute(key, value) { this.attributes[key] = value; }},
     'apply-temperature': {hidden:true, addEventListener(event, fn) { this.click = fn; }},
@@ -19,20 +25,23 @@ function fixture(overrides = {}) {
   return {elements, wasSubmitted: () => submitted};
 }
 
-test('default preview shows independently calculated radiator area and flux', () => {
+test('default preview displays the Rails radiator area, flux, and chart point', () => {
   const {elements:e} = fixture();
   assert.match(e['explorer-readout'].textContent, /490.8 W\/m²/);
   assert.match(e['explorer-readout'].textContent, /281.2 m²/);
+  assert.match(e['explorer-readout'].textContent, /Passive temperature path meets ceilings/);
+  assert.equal(e['curve-marker'].attributes.cy, '131.94');
   assert.equal(e['apply-temperature'].hidden, false);
 });
 
-test('two exposed faces halve the physical sheet area', () => {
-  const {elements:e} = fixture({sides:'2'});
-  assert.match(e['explorer-readout'].textContent, /140.6 m²/);
+test('large radiator areas are displayed in square kilometers', () => {
+  const {elements:e} = fixture({40: {...previews[40], sheet_area: 2_345_678}});
+  assert.match(e['explorer-readout'].textContent, /2.3 km²/);
 });
 
 test('nonpositive cooling shows no finite size instead of negative area', () => {
-  const {elements:e} = fixture({absorbed:'1500'});
+  const {elements:e} = fixture({40: {...previews[40], flux: -300, sheet_area: null, point: [240, 220]}});
+  assert.match(e['explorer-readout'].textContent, /-300 W\/m²/);
   assert.match(e['explorer-readout'].textContent, /No finite radiator size/);
   assert.equal(e['curve-marker'].attributes.cy, '220');
 });
@@ -50,18 +59,8 @@ test('slider updates preview then applies the temperature to the Rails form', ()
   assert.equal(wasSubmitted(), true);
 });
 
-test('partial radiator exposure enlarges the physical sheet area', () => {
-  const {elements:e} = fixture({viewPercent:'50'});
-  assert.match(e['explorer-readout'].textContent, /562.4 m²/);
-});
-
-test('zero radiator exposure does not produce a finite cooling area', () => {
-  const {elements:e} = fixture({viewPercent:'0'});
-  assert.match(e['explorer-readout'].textContent, /No finite radiator size/);
-});
-
-test('heat-pump preview includes compressor heat in the radiator area', () => {
-  const {elements:e} = fixture({pumpEnabled:'1', sides:'2'});
+test('heat-pump preview displays the Rails compressor power and radiator area', () => {
+  const {elements:e} = fixture();
   e['explorer-temperature'].value = '63';
   e['explorer-temperature'].listeners.input();
   assert.match(e['explorer-readout'].textContent, /132.9 m²/);

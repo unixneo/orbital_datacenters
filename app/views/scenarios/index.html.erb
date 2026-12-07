@@ -169,25 +169,27 @@
       <p>Stefan–Boltzmann temperatures use kelvin: 90°C and 30°C are 363.15 K and 303.15 K. Their ideal emitted-flux ratio is about 2.06, not 81. The GPU junction, coolant, and radiator temperatures are distinct; the thermal budget above checks their assumed relationship.</p>
       <p class="hint">F is the selected effective exposure fraction. The remaining area is assumed to see surfaces at the radiator's own temperature and exchange zero net heat with them. Extra absorbed heat is per full face area and is not scaled by F. A general surface-to-surface view-factor network is not modeled. Detailed pressure drop, pump curves, heat-pipe limits, fluid phase limits, and nonuniform radiator temperatures remain excluded.</p>
 
-      <% @chart_max = [@calculator.net_radiative_flux(120), 1].max %>
+      <% explorer_min, explorer_max = @temperature_results.keys.minmax
+         preview_temperature = inputs[:radiator_temperature_c].round.clamp(explorer_min, explorer_max)
+         chart_max = [@temperature_results.fetch(explorer_max).fetch(:net_radiative_flux_w_m2), 1].max
+         previews = temperature_previews(@temperature_results, chart_max)
+         marker_x, marker_y = previews.fetch(preview_temperature).fetch(:point) %>
       <div class="chart-header"><h4>Temperature explorer</h4><span class="hint">Same thermal environment · one emitting face</span></div>
       <svg class="flux-chart" viewBox="0 0 660 260" role="img" aria-labelledby="chart-title chart-description">
         <title id="chart-title">Net heat rejection versus radiator temperature</title>
         <desc id="chart-description">Positive cooling flux increases with the fourth power of absolute temperature. Nonpositive flux is drawn at zero; no finite area can cool the load there.</desc>
         <% [0, 0.5, 1].each do |fraction| %>
           <line x1="50" y1="<%= 220 - fraction * 180 %>" x2="620" y2="<%= 220 - fraction * 180 %>" class="gridline" />
-          <text x="43" y="<%= 224 - fraction * 180 %>" text-anchor="end"><%= (@chart_max * fraction).round %></text>
+          <text x="43" y="<%= 224 - fraction * 180 %>" text-anchor="end"><%= (chart_max * fraction).round %></text>
         <% end %>
-        <polyline points="<%= flux_curve_points %>" class="flux-line" />
-        <% [0, 30, 60, 90, 120].each do |temperature| %><text x="<%= 50 + temperature * 4.75 %>" y="242" text-anchor="middle"><%= temperature %>°C</text><% end %>
+        <polyline points="<%= previews.values.map { |preview| preview.fetch(:point).join(",") }.join(" ") %>" class="flux-line" />
+        <% (explorer_min..explorer_max).step(30) do |temperature| %><text x="<%= previews.fetch(temperature).fetch(:point).first %>" y="242" text-anchor="middle"><%= temperature %>°C</text><% end %>
         <text x="50" y="20">Net cooling, W/m²</text>
-        <circle id="curve-marker" r="5" fill="#ea580c" cx="<%= 50 + [[inputs[:radiator_temperature_c], 0].max, 120].min * 4.75 %>" cy="<%= 220 - [[@calculator.net_radiative_flux([[inputs[:radiator_temperature_c], 0].max, 120].min), 0].max, @chart_max].min / @chart_max * 180 %>" />
+        <circle id="curve-marker" r="5" fill="#ea580c" cx="<%= marker_x %>" cy="<%= marker_y %>" />
       </svg>
-      <div id="temperature-explorer" data-emissivity="<%= inputs[:emissivity] %>" data-sink="<%= inputs[:sink_temperature_k] %>" data-absorbed="<%= inputs[:absorbed_flux_w_m2] %>" data-sides="<%= inputs[:radiating_sides] %>" data-chart-max="<%= @chart_max %>"
-        data-view-percent="<%= inputs[:radiator_view_percent] %>" data-base-load="<%= r[:base_load_w] %>" data-sunlight="<%= inputs[:sunlight_percent] / 100 %>" data-battery-efficiency="<%= inputs[:battery_efficiency_percent] / 100 %>"
-        data-junction-limit="<%= inputs[:gpu_junction_limit_c] %>" data-inlet-limit="<%= inputs[:coolant_supply_limit_c] %>" data-junction-delta="<%= inputs[:junction_to_coolant_delta_k] %>" data-coolant-rise="<%= inputs[:coolant_rise_k] %>" data-approach="<%= inputs[:coolant_to_radiator_delta_k] %>" data-pump-enabled="<%= inputs[:heat_pump_enabled] %>" data-carnot-percent="<%= inputs[:heat_pump_carnot_percent] %>">
-        <label for="explorer-temperature">Explore radiator surface temperature: <output id="explorer-temperature-label" for="explorer-temperature"><%= [[inputs[:radiator_temperature_c], 0].max, 120].min %>°C</output></label>
-        <input id="explorer-temperature" type="range" min="0" max="120" step="1" value="<%= [[inputs[:radiator_temperature_c], 0].max, 120].min %>">
+      <div id="temperature-explorer" data-previews="<%= previews.to_json %>">
+        <label for="explorer-temperature">Explore radiator surface temperature: <output id="explorer-temperature-label" for="explorer-temperature"><%= preview_temperature %>°C</output></label>
+        <input id="explorer-temperature" type="range" min="<%= explorer_min %>" max="<%= explorer_max %>" step="1" value="<%= preview_temperature %>">
         <p id="explorer-readout" aria-live="polite">Move the slider to compare cooling flux and radiator sheet area.</p>
         <button type="button" id="apply-temperature" class="secondary-button" hidden>Use this temperature in the scenario</button>
         <p class="hint">Explorer range: 0–120°C. The preview checks the temperature path and recalculates compressor power and radiator area. Apply it to update solar collection, mass, and lifecycle costs. The main input supports −100–200°C.</p>
@@ -197,7 +199,7 @@
         <caption>Temperature sensitivity with the same equipment and environment. Heat-pump work changes the radiator load where active. An incompatible passive row shows radiative area only.</caption>
         <thead><tr><th scope="col">Surface temperature</th><th scope="col">Net flux / face</th><th scope="col">Sheet area</th><th scope="col">Compressor power</th><th scope="col">Temperature path</th></tr></thead>
         <tbody><% [20, 40, 63, 80, 100].each do |temperature| %>
-          <% comparison = @calculator.with(radiator_temperature_c: temperature).calculate %>
+          <% comparison = @temperature_results.fetch(temperature) %>
           <tr><th scope="row"><%= temperature %>°C</th><td><%= metric(comparison[:net_radiative_flux_w_m2], 'W/m²') %></td><td><%= area(comparison[:radiator_sheet_area_m2]) %></td><td><%= power(comparison[:heat_pump_power_w]) %></td><td><%= comparison[:thermal][:heat_pump_active] ? 'Heat pump (assumed)' : comparison[:thermal][:compatible] ? 'Passive path meets ceilings' : 'Exceeds passive ceiling' %></td></tr>
         <% end %></tbody>
       </table></div>
@@ -207,7 +209,7 @@
       <h3 id="scale-title" class="card-title">📐 From one rack to a terawatt</h3>
       <p>This is the physics baseline at different IT loads, before the engineering margins and spare capacity below. Power, collector area, radiator area, and eclipse battery energy scale linearly here. A terawatt is a scenario, not a verified deployment forecast.</p>
       <p class="hint">The 1 TW row assumes a continuous IT load. SpaceX separately describes an ambition to deploy up to 100 GW of compute capacity to orbit per year and identifies technical and commercial risks. <a href="https://www.sec.gov/Archives/edgar/data/1181412/000162828026039276/spaceexplorationtechnologi.htm">SpaceX S-1 filed with the SEC</a>.</p>
-      <p class="hint"><%= link_to "Compare 1 TW with the Kardashev scale", energy_scale_path %>.</p>
+      <p class="hint"><%= link_to "Compare your IT load on the Energy Scale", energy_scale_path(@all_inputs) %>.</p>
       <div class="table-scroll"><table>
         <caption>Square dimensions cover active solar panels only. Radiators, computers, batteries, supporting structures, and spacing are additional. Panels may be distributed across many spacecraft; the square is an area comparison.</caption>
         <thead><tr><th scope="col">IT scale</th><th scope="col">Solar-panel area</th><th scope="col">Radiator sheets</th><th scope="col">Eclipse battery</th></tr></thead>
@@ -224,7 +226,7 @@
         <% end %></tbody>
       </table></div>
       <p class="hint">Zero eclipse storage means continuous sunlight was assumed. The engineering model below adds the selected contingency battery reserve, even in continuous sunlight.</p>
-      <p><%= link_to "Explore worked fleet design comparisons", fleet_design_path %>.</p>
+      <p><%= link_to "Compare this scenario in Fleet Design", fleet_design_path(@calculator.inputs.slice(*FleetDesign::CARRIED_POWER_INPUTS)) %>.</p>
     </section>
     <%= render "mission", mission: @mission, assumptions: @mission_calculator.inputs %>
   </section>

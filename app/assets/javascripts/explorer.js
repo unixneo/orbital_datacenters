@@ -4,31 +4,28 @@
   const slider = document.getElementById('explorer-temperature');
   const marker = document.getElementById('curve-marker');
   const apply = document.getElementById('apply-temperature');
-  const d = explorer.dataset;
-  const fmt = (value) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
+  const label = document.getElementById('explorer-temperature-label');
+  const readout = document.getElementById('explorer-readout');
+  const previews = JSON.parse(explorer.dataset.previews);
+  const fmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format;
   const update = () => {
     const temperature = Number(slider.value);
-    const approach = Number(d.approach);
-    const supplyCeiling = Math.min(Number(d.inletLimit), Number(d.junctionLimit) - Number(d.junctionDelta) - Number(d.coolantRise));
-    const passive = temperature <= supplyCeiling - approach;
-    const active = Number(d.pumpEnabled) === 1 && !passive;
-    const coldK = supplyCeiling - approach + 273.15;
-    const hotK = temperature + approach + 273.15;
-    const cop = active ? Number(d.carnotPercent) / 100 * coldK / (hotK - coldK) : null;
-    const work = active ? Number(d.baseLoad) / cop : 0;
-    const load = Number(d.baseLoad) + work;
-    const sunlight = Number(d.sunlight);
-    const efficiency = Number(d.batteryEfficiency);
-    const charge = load * (1 - sunlight) / (sunlight * efficiency);
-    const peakHeat = Math.max(load + charge * (1 - Math.sqrt(efficiency)), sunlight === 1 ? load : load / Math.sqrt(efficiency));
-    const flux = Number(d.viewPercent) / 100 * Number(d.emissivity) * 5.670374419e-8 * ((temperature + 273.15) ** 4 - Number(d.sink) ** 4) - Number(d.absorbed);
-    const sheet = flux > 0 ? peakHeat / (flux * Number(d.sides)) : null;
-    const area = sheet === null ? 'No finite radiator size' : sheet >= 1e6 ? `${fmt(sheet / 1e6)} km² of radiator sheets` : `${fmt(sheet)} m² of radiator sheets`;
-    const path = active ? `Heat pump: ${fmt(work / 1000)} kW compressor power added` : passive ? 'Passive temperature path meets ceilings' : 'Radiative size only: passive temperature path exceeds hardware ceilings';
-    document.getElementById('explorer-temperature-label').textContent = `${temperature}°C`;
-    document.getElementById('explorer-readout').textContent = `${fmt(flux)} W/m² net cooling per face · ${area} · ${path}`;
-    marker.setAttribute('cx', String(50 + temperature * 4.75));
-    marker.setAttribute('cy', String(220 - Math.max(flux, 0) / Number(d.chartMax) * 180));
+    const { flux, sheet_area: sheetArea, compressor_kw: compressorKw, passive_compatible: passive, point: [x, y] } = previews[temperature];
+    let area = 'No finite radiator size';
+    if (sheetArea !== null) {
+      const [value, unit] = sheetArea >= 1e6 ? [sheetArea / 1e6, 'km²'] : [sheetArea, 'm²'];
+      area = `${fmt(value)} ${unit} of radiator sheets`;
+    }
+    let path = 'Radiative size only: passive temperature path exceeds hardware ceilings';
+    if (compressorKw !== null) {
+      path = `Heat pump: ${fmt(compressorKw)} kW compressor power added`;
+    } else if (passive) {
+      path = 'Passive temperature path meets ceilings';
+    }
+    label.textContent = `${temperature}°C`;
+    readout.textContent = `${fmt(flux)} W/m² net cooling per face · ${area} · ${path}`;
+    marker.setAttribute('cx', String(x));
+    marker.setAttribute('cy', String(y));
   };
   slider.addEventListener('input', update);
   apply.hidden = false;

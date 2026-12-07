@@ -44,7 +44,12 @@
       <div><dt>Orbital utilized compute delivered</dt><dd><%= metric(m[:orbital_rack_hours], 'rack-hours') %></dd></div>
       <div><dt>Terrestrial utilized compute delivered</dt><dd><%= metric(m[:ground_rack_hours], 'rack-hours') %></dd></div>
     </dl>
-    <p>Independent module failures reduce surviving capacity exponentially. Extra installed capacity covers losses until available capacity falls below the target. The model replaces the full fleet every <%= metric(assumptions[:design_life_years], 'years') %>; it assumes no module repair or replenishment between those events.</p>
+    <% if m[:approximate_availability] %>
+      <p><strong>Large-fleet approximation.</strong> The model caps average surviving compute at the target. This can overestimate served capacity when spares are close to running out.</p>
+    <% else %>
+      <p>The model calculates how much of the target each possible number of surviving modules can serve, then averages those results using their probabilities.</p>
+    <% end %>
+    <p>The model replaces the full fleet every <%= metric(assumptions[:design_life_years], 'years') %>. Failed modules remain out of service until replacement.</p>
     <p class="hint">Availability is an expected fleet-average, not a probability that a particular rack or training job succeeds. Correlated failures, network topology, launch failures, commissioning delays, replacement outages, and spare activation delays are excluded. Successful fleet replacement is assumed instantaneous; the separate downtime percentage must cover the operational interruption you expect.</p>
     <svg class="flux-chart" viewBox="0 0 660 215" role="img" aria-labelledby="availability-chart-title availability-chart-description">
       <title id="availability-chart-title">Expected service availability across the comparison horizon</title>

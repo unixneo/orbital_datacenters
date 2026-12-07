@@ -3,6 +3,7 @@
 class MissionCalculator
   HOURS_PER_YEAR = 8766.0
   RACK_KW = 120.0
+  FINITE_FLEET_MODULE_LIMIT = 64
   ASSUMPTIONS_DATE = "30 November 2026"
   INPUTS = {
     panel_kg_m2: [3, 0.1, 100, "Solar array mass (kg/m²)", "Active array assembly mass per m², excluding the separately added structure allowance."],
@@ -70,8 +71,12 @@ class MissionCalculator
     end
 
     target_kw = physics.inputs[:it_power_kw]
-    modules = (target_kw * (1 + inputs[:spare_percent] / 100) / inputs[:module_kw]).ceil
-    installed_kw = modules * inputs[:module_kw]
+    # Use decimal values for sizing so floating-point artifacts cannot add a module.
+    module_kw = inputs[:module_kw].to_s.to_r
+    spare_fraction = inputs[:spare_percent].to_s.to_r / 100
+    required_kw = target_kw.to_s.to_r * (1 + spare_fraction)
+    modules = (required_kw / module_kw).ceil
+    installed_kw = (modules * module_kw).to_f
     installed_ratio = installed_kw / target_kw
     aging_factor = (1 - inputs[:solar_degradation_percent] / 100)**(-inputs[:design_life_years])
     array_area = base[:solar_area_m2] * installed_ratio * aging_factor
@@ -105,10 +110,19 @@ class MissionCalculator
     orbital_output_pv = ground_output_pv = orbital_output = ground_output = ops_pv = ground_ops_pv = ground_energy_pv = 0.0
     hazard = inputs[:failure_hazard_percent] / 100
     life = inputs[:design_life_years]
+    approximate_availability = modules > FINITE_FLEET_MODULE_LIMIT
+    capacity_per_module = installed_ratio / modules
+    coverage = if approximate_availability
+      ->(age) { approximate_coverage_integral(age, installed_ratio, hazard) }
+    else
+      ->(age) { finite_fleet_coverage_integral(age, modules, capacity_per_module, hazard) }
+    end
+    coverage_per_cycle = coverage.call(life)
     rows = (0...horizon.ceil).map do |start|
       finish = [start + 1.0, horizon].min
       span = finish - start
-      available_years = coverage_to(finish, installed_ratio, hazard, life) - coverage_to(start, installed_ratio, hazard, life)
+      available_years = coverage_to(finish, life, coverage_per_cycle, &coverage) -
+        coverage_to(start, life, coverage_per_cycle, &coverage)
       orbital_fraction = available_years / span * (1 - inputs[:downtime_percent] / 100)
       ground_fraction = inputs[:ground_availability_percent] / 100
       orbital_hours = target_kw / RACK_KW * HOURS_PER_YEAR * span * orbital_fraction * inputs[:utilization_percent] / 100
@@ -155,6 +169,7 @@ class MissionCalculator
       cost_ratio: ground_unit.positive? ? orbital_unit / ground_unit : nil,
       break_even_launch_usd_kg: launch_threshold, expected_failures: expected_failures,
       annual_failure_probability: failure_probability(hazard), rows: rows,
+      approximate_availability: approximate_availability,
       average_orbital_availability: rows.sum { |row| row[:orbital_availability] * (row[:finish] - row[:start]) } / horizon,
       launch_coefficient_pv: launch_coefficient_pv, orbital_nonlaunch_pv_usd: orbital_nonlaunch_pv
     }
@@ -180,26 +195,51 @@ class MissionCalculator
     (1 + inputs[:discount_percent] / 100)**(-time)
   end
 
-  # Integral of min(1, installed/target * exp(-hazard * module age)).
   # Each complete fleet replacement resets module age and spare coverage.
-  def coverage_to(time, ratio, hazard, life)
+  def coverage_to(time, life, coverage_per_cycle)
     cycles = (time / life).floor
     remainder = time - cycles * life
-    cycles * coverage_integral(life, ratio, hazard) + coverage_integral(remainder, ratio, hazard)
+    cycles * coverage_per_cycle + yield(remainder)
   end
 
-  def coverage_integral(age, ratio, hazard)
+  def finite_fleet_coverage_integral(age, modules, capacity_per_module, hazard)
+    exposure = hazard * age
+    return age if exposure.zero?
+
+    survival = Math.exp(-exposure)
+    # Scale the binomial probabilities by 1/exposure to stay stable at small hazards.
+    failure_power = failure_probability_per_exposure(exposure)
+    failure = exposure * failure_power
+    combinations = 1
+    capacity_weight = 0.0
+    fraction = (1..modules).sum do |failures|
+      alive = modules - failures + 1
+      combinations = combinations * alive / failures
+      probability_per_exposure = combinations * failure_power * survival**(alive - 1)
+      failure_power *= failure
+      # Expected time with k alive is P(the fleet has left state k) / (k * hazard).
+      # Each failure adds the state it exits to the probability's capacity weight.
+      capacity_weight += [capacity_per_module, 1.0 / alive].min
+      probability_per_exposure * capacity_weight
+    end
+    age * [fraction, 1.0].min
+  end
+
+  # Integral of min(1, installed/target * exp(-hazard * module age)).
+  def approximate_coverage_integral(age, ratio, hazard)
     return age if hazard.zero?
     covered_until = Math.log(ratio) / hazard
     return age if age <= covered_until
     span = age - covered_until
-    x = hazard * span
-    # Avoid cancellation in 1-exp(-x) at very small nonzero failure hazards.
-    factor = x < 1e-5 ? 1 - x / 2 + x**2 / 6 - x**3 / 24 : failure_probability(x) / x
-    covered_until + span * factor
+    covered_until + span * failure_probability_per_exposure(hazard * span)
+  end
+
+  def failure_probability_per_exposure(x)
+    # Avoid cancellation in (1-exp(-x))/x at very small exposures.
+    x < 1e-5 ? 1 - x / 2 + x**2 / 6 - x**3 / 24 : (1 - Math.exp(-x)) / x
   end
 
   def failure_probability(x)
-    x < 1e-5 ? x * (1 - x / 2 + x**2 / 6 - x**3 / 24) : 1 - Math.exp(-x)
+    x * failure_probability_per_exposure(x)
   end
 end

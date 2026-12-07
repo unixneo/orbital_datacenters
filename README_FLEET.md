@@ -4,6 +4,10 @@
 
 **Work in progress.** The `/fleet-design` page uses worked examples to show what changes across a pair of designs. Select a scenario and expand **View assumptions** for the inputs and limitations. Use the power and cooling comparisons for preliminary sizing and the debris comparisons to explore sensitivity to assumptions.
 
+**Compare this scenario in Fleet Design** carries the calculator’s IT load as the fleet target along with its power and cooling assumptions. Each worked orbit supplies its own period and sunlight fraction. The comparison shows the fleet target, the installed fleet capacity after rounding to whole spacecraft, and each spacecraft’s IT capacity. **Open Power & Heat** loads that spacecraft’s power and cooling inputs, including its derived orbit.
+
+**Compare derelict residence** uses the selected case’s active spacecraft count in Farah’s 946–1,002 km reference shell. It applies the worked replacement interval, disposal failure probability, and two residence times shown in the table. The 600 km power orbit supplies the lighting assumptions. The **Farah reference** tab shows the published upper-band inputs alongside the app’s smaller-population case.
+
 | Comparison | What it shows | What limits the result |
 | --- | --- | --- |
 | Spacecraft size | The same IT load can be spread across many small spacecraft or concentrated on fewer large ones. Fleet area scales with installed capacity under the shared settings. | The model has no fixed overhead per spacecraft. Packaging, spare capacity, and deployment limits could change the relative sizing. |

@@ -1,4 +1,4 @@
-# 🛰️ Orbiting Datacenters · v0.2.1
+# 🛰️ Orbiting Datacenters · v0.2.2
 
 A Rails application for exploring the physics of solar-powered datacenters in space.
 
@@ -8,7 +8,7 @@ The app also has a separate debris-cascade analysis based on Joseph R. Farah’s
 
 The **Fleet Design & Tradeoffs** page is a work in progress. See [README_FLEET.md](README_FLEET.md) for its worked comparisons, assumptions, and limits.
 
-The **Energy Scale** page (`/energy-scale`) is a work in progress. It explains the Kardashev levels and compares the app’s 1 TW scenario with global primary energy use and a fraction of the Sun’s output. The worked collector example puts Musk’s claims about orbital solar, cooling, and the long-term energy goal in context.
+The **Energy Scale** page (`/energy-scale`) is a work in progress. It explains the Kardashev levels and compares the app’s 1 TW scenario with global primary energy use and a fraction of the Sun’s output. **Compare your IT load on the Energy Scale** adds the current calculator load to the chart and provides a return link with the same calculator assumptions. The worked collector example puts Musk’s claims about orbital solar, cooling, and the long-term energy goal in context.
 
 ## Run locally
 
@@ -90,7 +90,7 @@ Arrays and radiator sheets use kg/m²; compute uses kg/IT kW; battery mass is to
 
 ### Operations and available capacity
 
-Each module has constant independent hazard λ. Surviving capacity scales as `exp(-λ × age)`. The fraction of the target capacity available is `min(1, installed/target × exp(-λ × age))`, integrated over time. Whole-fleet replacement resets age and restores spare coverage; failed modules are not replenished between fleet replacements. Annual failure probability is `1 − exp(-λ)`, which differs from the hazard input.
+Each module has a constant independent failure hazard λ and survives to a given age with probability `exp(-λ × age)`. For up to 64 modules, the number of survivors follows a binomial distribution. The model caps the capacity of each possible survivor count at the target, averages by probability, and integrates over time. Above 64 modules it uses `min(1, installed/target × exp(-λ × age))`, a large-fleet approximation that can overestimate service when spare capacity is close to running out. Whole-fleet replacement resets module age. Failed modules remain out of service until replacement. Annual failure probability is `1 − exp(-λ)`.
 
 Other downtime reduces this expected hardware capacity. Utilization is then applied equally to Earth and orbit. Outputs are normalized to **120 kW rack-equivalent hours**, not benchmarked GPU throughput or training-job completion. The availability chart and annual timeline show the expected capacity path and fleet deployments. Correlated failures, communications topology, job-level reliability, launch failures, commissioning, and replacement downtime are not simulated. Successful replacement is instantaneous; users must choose other downtime to cover the interruption they expect.
 
@@ -163,13 +163,13 @@ sudo systemctl restart orbiting_datacenters
 
 Changing the running Rails mode requires a one-time service restart. Subsequent helper, controller, service, template, and asset edits reload automatically. Configuration, initializer, and dependency changes still require a restart.
 
-Validate the live development Rack mount and assets without opening sockets:
+Validate the live development Rack mount, assets, and cross-page scenario links without opening sockets:
 
 ```sh
 RAILS_ENV=development RAILS_RELATIVE_URL_ROOT=/orbiting_datacenters ASSUME_SSL=true SECRET_KEY_BASE_DUMMY=1 bin/rails runner test/deployment/mounted_app_check.rb
 ```
 
-The mounted development request flow can be checked without sockets. Service control and `/etc` changes must run on the host when the agent sandbox blocks those operations.
+Service control and `/etc` changes must run on the host when the agent sandbox blocks those operations.
 
 ## Code map
 
@@ -180,5 +180,5 @@ The mounted development request flow can be checked without sockets. Service con
 - `app/views/scenarios/index.html.erb`: power and heat form, results, educational comparisons, sources.
 - `app/views/scenarios/debris.html.erb`: cascade estimate, assumptions, sensitivity, and source notes. Details: [README_DEBRIS.md](README_DEBRIS.md).
 - `app/assets/stylesheets/application.css`: Stellar Distances-inspired responsive styling.
-- `app/assets/javascripts/explorer.js`: optional temperature preview and apply control.
+- `app/assets/javascripts/explorer.js`: displays Rails-calculated temperature previews and applies the slider value to the calculator form.
 - `test/services/` and `test/controllers/`: numerical conservation and request regression tests.

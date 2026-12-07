@@ -34,6 +34,19 @@ class MissionCalculatorTest < ActiveSupport::TestCase
     assert_equal 200, m[:installed_kw]
   end
 
+  test "whole modules preserve exact decimal boundaries with and without spares" do
+    exact = model(physics: {it_power_kw: "100"}, module_kw: "10", spare_percent: "10").calculate
+    assert_equal 11, exact[:modules]
+    assert_equal 110, exact[:installed_kw]
+
+    above = model(physics: {it_power_kw: "100.000000001"}, module_kw: "10", spare_percent: "10").calculate
+    assert_equal 12, above[:modules]
+
+    fractional = model(physics: {it_power_kw: "4.2"}, module_kw: "0.7", spare_percent: 0).calculate
+    assert_equal 6, fractional[:modules]
+    assert_equal 4.2, fractional[:installed_kw]
+  end
+
   test "solar degradation sizing meets the required output at fleet retirement" do
     calculator = model(solar_degradation_percent: 10, design_life_years: 5)
     m = calculator.calculate
@@ -66,10 +79,43 @@ class MissionCalculatorTest < ActiveSupport::TestCase
     assert_in_delta 1 - Math.exp(-1), m[:annual_failure_probability], 1e-12
   end
 
-  test "spare capacity covers failure losses until it is exhausted" do
+  test "one oversized module only delivers compute while it survives" do
+    m = simple(module_kw: 2, failure_hazard_percent: 50, horizon_years: 1).calculate
+    expected = (1 - Math.exp(-0.5)) / 0.5
+    assert_equal 1, m[:modules]
+    assert_in_delta expected, m[:average_orbital_availability], 1e-12
+    assert_in_delta expected * 8766 / 120, m[:orbital_rack_hours], 1e-12
+    assert_in_delta m[:orbital_cost_pv_usd] / m[:orbital_rack_hours], m[:orbital_usd_rack_hour], 1e-12
+  end
+
+  test "one surviving module can cover the target in a two-module fleet" do
     m = simple(spare_percent: 100, failure_hazard_percent: 10, design_life_years: 5, horizon_years: 5).calculate
-    assert_in_delta 1, m[:average_orbital_availability], 1e-12
+    expected = 2 * (1 - Math.exp(-0.5)) / 0.5 - (1 - Math.exp(-1))
+    assert_in_delta expected, m[:average_orbital_availability], 1e-12
     assert_equal 2, m[:modules]
+  end
+
+  test "partial spare capacity only covers part of the target after a failure" do
+    m = model(physics: {it_power_kw: 4}, module_kw: 3, spare_percent: 0, downtime_percent: 0,
+      failure_hazard_percent: 100, design_life_years: 1, horizon_years: 2).calculate
+    expected = 1.5 * (1 - Math.exp(-1)) - 0.5 * (1 - Math.exp(-2)) / 2
+    assert_equal 2, m[:modules]
+    m[:rows].each { |row| assert_in_delta expected, row[:orbital_availability], 1e-12 }
+  end
+
+  test "fleets above the finite calculation limit use the labeled approximation" do
+    result_for = ->(modules) do
+      model(physics: {it_power_kw: modules}, module_kw: 1, spare_percent: 0, downtime_percent: 0,
+        failure_hazard_percent: 50, horizon_years: 1).calculate
+    end
+    limit = MissionCalculator::FINITE_FLEET_MODULE_LIMIT
+    exact = result_for.call(limit)
+    approximate = result_for.call(limit + 1)
+    assert_not exact[:approximate_availability]
+    assert approximate[:approximate_availability]
+    expected = (1 - Math.exp(-0.5)) / 0.5
+    assert_in_delta expected, exact[:average_orbital_availability], 1e-12
+    assert_in_delta expected, approximate[:average_orbital_availability], 1e-12
   end
 
   test "tiny positive failure hazards approach the zero failure result without division by zero" do

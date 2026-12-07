@@ -1,23 +1,26 @@
 class FleetDesign
   EARTH_GM_KM3_S2 = 398_600.435507
+  CARRIED_POWER_INPUTS = (OrbitalPowerCalculator::INPUTS.keys - %i[orbit_period_minutes sunlight_percent]).freeze
 
   def self.spacecraft_count(target_kw, spacecraft_kw)
     (target_kw.to_r / spacecraft_kw.to_r).ceil
   end
 
-  def self.size(target_kw:, spacecraft_kw:, altitude_km:, beta_degrees:)
+  def self.size(target_kw:, spacecraft_kw:, altitude_km:, beta_degrees:, power_inputs: {})
     spacecraft = spacecraft_count(target_kw, spacecraft_kw)
     orbit = circular_orbit(altitude_km, beta_degrees)
     # All spacecraft are sized at their full capacity, including the last unit.
-    power_inputs = orbit.merge(it_power_kw: spacecraft_kw)
+    power_inputs = power_inputs.merge(orbit, it_power_kw: spacecraft_kw)
     physics = OrbitalPowerCalculator.new(power_inputs).calculate
+    radiator_area = physics.fetch(:radiator_sheet_area_m2)
 
     {
       spacecraft: spacecraft, altitude_km: altitude_km, beta_degrees: beta_degrees, power_inputs: power_inputs,
+      target_it_w: target_kw * 1000,
       installed_it_w: physics.fetch(:it_power_w) * spacecraft,
       spacecraft_physics: physics,
       fleet_solar_m2: physics.fetch(:solar_area_m2) * spacecraft,
-      fleet_radiator_m2: physics.fetch(:radiator_sheet_area_m2) * spacecraft,
+      fleet_radiator_m2: radiator_area && radiator_area * spacecraft,
       fleet_battery_wh: physics.fetch(:battery_capacity_wh) * spacecraft
     }
   end

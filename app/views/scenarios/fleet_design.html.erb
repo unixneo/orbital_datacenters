@@ -13,37 +13,81 @@
 <nav class="presets" aria-label="Fleet design scenarios">
   <% @fleet_templates.each do |key, template| %>
     <% selected = key == @fleet_template_key %>
-    <%= link_to template[:title], fleet_design_path(scenario: key), class: selected ? "chip active" : "chip", aria: { current: selected ? "page" : nil } %>
+    <% scenario_inputs = @fleet_inputs.merge(scenario: key) %>
+    <% scenario_inputs.merge!(@fleet_source_query) if selected && @fleet_source_query %>
+    <%= link_to template[:title], fleet_design_path(scenario_inputs), class: selected ? "chip active" : "chip", aria: { current: selected ? "page" : nil } %>
   <% end %>
 </nav>
 
+<% if @fleet_errors.present? %>
+<div class="notice error" role="alert">
+  <strong>Check the fleet inputs.</strong>
+  <ul><% @fleet_errors.each_value do |error| %><li><%= error %></li><% end %></ul>
+  <%= link_to "Open this comparison with the worked example defaults", fleet_design_path(scenario: @fleet_template_key) %>
+</div>
+<% else %>
 <section class="card" aria-labelledby="fleet-question">
   <h2 id="fleet-question" class="card-title"><%= @fleet_template[:question] %></h2>
   <p><%= @fleet_template[:explanation] %></p>
 
+  <% example = @fleet_results.values.first %>
   <% if @fleet_template[:kind] == :power %>
+    <p id="fleet-target"><strong>Target fleet IT load</strong> <%= power(example[:target_it_w]) %></p>
+    <p>Both cases use a circular orbit at <%= metric(example[:altitude_km], "km") %> with a period of <%= metric(example[:power_inputs][:orbit_period_minutes], "minutes") %>. Each case derives sunlight and eclipse duration from its Sun angle.</p>
+    <% if @fleet_inputs.any? %>
+      <p class="hint">Using the power and cooling assumptions carried from the calculator. <%= link_to "Use worked example defaults", fleet_design_path(scenario: @fleet_template_key) %>.</p>
+    <% end %>
     <% rows = [
       ["IT capacity per spacecraft", ->(r) { power(r[:spacecraft_physics][:it_power_w]) }],
       ["Spacecraft needed", ->(r) { number_with_delimiter(r[:spacecraft]) }],
       ["Installed fleet IT capacity", ->(r) { power(r[:installed_it_w]) }],
+      ["Sun angle above the orbital plane", ->(r) { "#{r[:beta_degrees]}°" }],
+      ["Time in sunlight", ->(r) { metric(r[:power_inputs][:sunlight_percent], "%", precision: 2) }],
       ["Eclipse per orbit", ->(r) { metric(r[:spacecraft_physics][:eclipse_minutes], "min") }],
       ["Active solar area per spacecraft", ->(r) { area(r[:spacecraft_physics][:solar_area_m2]) }],
       ["Radiator sheet area per spacecraft", ->(r) { area(r[:spacecraft_physics][:radiator_sheet_area_m2]) }],
       ["Eclipse battery per spacecraft", ->(r) { metric(r[:spacecraft_physics][:battery_capacity_wh] / 1000, "kWh") }],
       ["Fleet active solar area", ->(r) { area(r[:fleet_solar_m2]) }],
       ["Fleet radiator sheet area", ->(r) { area(r[:fleet_radiator_m2]) }],
-      ["Fleet eclipse battery", ->(r) { metric(r[:fleet_battery_wh] / 1000, "kWh") }]
+      ["Fleet eclipse battery", ->(r) { metric(r[:fleet_battery_wh] / 1000, "kWh") }],
+      ["Temperature path", ->(r) do
+        thermal = r[:spacecraft_physics][:thermal]
+        if thermal[:heat_pump_active]
+          "Heat pump active"
+        elsif thermal[:compatible]
+          "Passive path meets ceilings"
+        else
+          "Exceeds passive ceiling"
+        end
+      end]
     ] %>
   <% else %>
+    <% format_r0 = if @fleet_template[:kind] == :residence
+      ->(value) { format("%.4g", value) }
+    else
+      ->(value) { number_with_precision(value, precision: 2) }
+    end %>
     <% rows = [
       ["Population used in the model", ->(r) { metric(r[:inputs][:satellites], "satellites", precision: 0) }],
       ["Failed targets in the shell", ->(r) { metric(r[:failed_satellites], "satellites", precision: 2) }],
       ["Collision exposure per fragment (λ)", ->(r) { format("%.4g", r[:exposure]) }],
-      ["Linear R₀", ->(r) { number_with_precision(r[:linear], precision: 2) }],
-      ["First-hit R₀", ->(r) { number_with_precision(r[:first_hit], precision: 2) }]
+      ["Linear R₀", ->(r) { format_r0.call(r[:linear]) }],
+      ["First-hit R₀", ->(r) { format_r0.call(r[:first_hit]) }]
     ] %>
     <% if @fleet_template[:kind] == :residence %>
-      <% rows.unshift(["Mean derelict residence", ->(r) { metric(r[:derelict_years], "yr") }], ["Expected disposal failures", ->(r) { metric(r[:failures_per_year], "per year") }]) %>
+      <% if @fleet_source_case %>
+        <p id="derelict-source">Using the spacecraft count from <strong><%= @fleet_source_case[:label] %></strong>. <%= link_to "Back to spacecraft comparison", fleet_design_path(@fleet_inputs.merge(scenario: @fleet_source_query[:source_scenario])) %>.</p>
+      <% end %>
+      <p id="derelict-shell">Both cases place the fleet in the <%= number_with_delimiter(example[:inputs][:lower_km]) %>–<%= number_with_delimiter(example[:inputs][:upper_km]) %> km reference shell.
+        <% if @fleet_source_case %>The power comparison uses a <%= metric(@fleet_source_case[:altitude_km], "km") %> orbit for its lighting calculation.<% end %>
+      </p>
+      <% rows.unshift(
+        ["Active spacecraft", ->(r) { number_with_delimiter(r[:active_spacecraft]) }],
+        ["Fleet replacement interval", ->(_r) { metric(@fleet_template[:replacement_years], "yr") }],
+        ["Disposal failure probability", ->(_r) { percent(@fleet_template[:disposal_failure_fraction]) }],
+        ["Mean derelict residence", ->(r) { metric(r[:derelict_years], "yr") }],
+        ["Expected disposal failures", ->(r) { metric(r[:failures_per_year], "per year") }]
+      ) %>
     <% end %>
   <% end %>
 
@@ -59,31 +103,30 @@
             <td><%= link_to "Open Power & Heat", root_path(result[:power_inputs]) %></td>
           <% end %>
         </tr>
+        <tr><th scope="row">Explore fleet disposal</th>
+          <% @fleet_results.each_value do |result| %>
+            <td><%= link_to "Compare derelict residence", fleet_design_path(@fleet_inputs.merge(scenario: "derelict-residence", source_scenario: @fleet_template_key, source_case: result[:case_key])), aria: { label: "Compare derelict residence for #{result[:label]}" } %></td>
+          <% end %>
+        </tr>
       <% end %>
     </tbody>
   </table></div>
 
   <details>
     <summary>View assumptions</summary>
-    <% example = @fleet_results.values.first %>
     <% if @fleet_template[:kind] == :power %>
-      <p>Both examples target <%= power(@fleet_template[:target_kw] * 1000) %> of IT load in a circular orbit at <%= metric(example[:altitude_km], "km") %>. The period is <%= metric(example[:power_inputs][:orbit_period_minutes], "minutes") %>. The power and heat budgets use the settings on the linked calculator pages, including the same solar conversion, system overhead, and radiator performance.</p>
-      <ul>
-        <% @fleet_results.each do |label, result| %>
-          <li><%= label %>: Sun angle <%= result[:beta_degrees] %>°, with <%= number_to_percentage(result[:power_inputs][:sunlight_percent], precision: 2) %> of the orbit in sunlight.</li>
-        <% end %>
-      </ul>
       <p>The model uses one Sun angle for the whole orbit and a cylindrical Earth shadow. Spacecraft are sized at full capacity. Eclipse batteries exclude contingency reserve. <a href="https://ssd.jpl.nasa.gov/astro_par.html">JPL Earth gravity parameter</a> · <a href="https://gpm.nasa.gov/sites/default/files/document_files/GPMGeolocationToolkitATBDv2.1-2012-07-31.pdf#page=42">NASA eclipse geometry</a>.</p>
     <% else %>
       <% inputs = example[:inputs] %>
-      <p>Both cases use the <%= number_with_delimiter(inputs[:lower_km]) %>–<%= number_with_delimiter(inputs[:upper_km]) %> km shell, an effective cross-section of <%= area(inputs[:area_m2]) %> per target, <%= metric(inputs[:relative_speed_m_s] / 1000.0, "km/s") %> relative speed, <%= inputs[:fragment_yield] %> breakup-capable fragments per collision, and <%= metric(inputs[:lifetime_years], "years", precision: 2) %> of fragment exposure.</p>
+      <p>Both cases use <% if @fleet_template[:kind] == :cascade %>the <%= number_with_delimiter(inputs[:lower_km]) %>–<%= number_with_delimiter(inputs[:upper_km]) %> km shell and <% end %>an effective cross-section of <%= area(inputs[:area_m2]) %> per target, <%= metric(inputs[:relative_speed_m_s] / 1000.0, "km/s") %> relative speed, <%= inputs[:fragment_yield] %> breakup-capable fragments per collision, and <%= metric(inputs[:lifetime_years], "years", precision: 2) %> of fragment exposure.</p>
       <% if @fleet_template[:kind] == :cascade %>
         <p>The same <%= number_to_percentage(inputs[:failed_fraction] * 100, precision: 0) %> failed fraction applies to both populations.</p>
       <% else %>
-        <p>Both cases maintain <%= number_with_delimiter(@fleet_template[:spacecraft]) %> active spacecraft, with a <%= @fleet_template[:replacement_years] %>-year replacement interval and <%= number_to_percentage(@fleet_template[:disposal_failure_fraction] * 100, precision: 0) %> disposal failure probability. The expected failed population is the failure arrival rate multiplied by mean derelict residence time. The estimate assumes a steady state, which takes time to reach.</p>
+        <p>Each replacement cycle maintains the active fleet. The model multiplies the number of retirements per year by the disposal failure probability to estimate how many derelicts enter the shell. Multiplying that rate by mean derelict residence gives the steady-state failed population.</p>
       <% end %>
       <p>First-hit R₀ is the expected number of secondary breakups from one initial breakup, under the stated collision assumptions. <%= link_to "Orbital Debris & Cascades methods", debris_path(anchor: "model-title") %>.</p>
     <% end %>
     <p><strong>What this comparison can support.</strong> <%= @fleet_template[:limits] %></p>
   </details>
 </section>
+<% end %>
